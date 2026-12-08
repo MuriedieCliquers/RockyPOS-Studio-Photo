@@ -417,6 +417,13 @@ document.addEventListener("DOMContentLoaded", function() {
     isDrawingGuide = false;
     hasGuideStroke = false;
     activeStrokePoints = [];
+    isDrawingBrush = false;
+    brushStrokes = false;
+    if (maskCanvas.width && maskCanvas.height) maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+    if (guideCanvas.width && guideCanvas.height) guideCtx.clearRect(0, 0, guideCanvas.width, guideCanvas.height);
+    if (keepCanvas.width && keepCanvas.height) keepCtx.clearRect(0, 0, keepCanvas.width, keepCanvas.height);
+    if (removeCanvas.width && removeCanvas.height) removeCtx.clearRect(0, 0, removeCanvas.width, removeCanvas.height);
+  };
 
   // =========================================================================
   // Preset & Seleksi AI
@@ -985,5 +992,3 @@ document.addEventListener("DOMContentLoaded", function() {
   updateLabels();
   pathWidthVal.textContent = `${pathWidthInput.value} px`;
   setEnabled(false);
-
-};
