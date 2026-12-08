@@ -271,37 +271,179 @@ document.addEventListener("DOMContentLoaded", function() {
   }
 
   function buildMaskLayers(w, h) {
+    // Lapis 0: Grid kerja terkontrol agar bedah warna per-piksel tetap ringan di HP
+    const maxWorkDim = 480;
+    const scale = Math.min(1, maxWorkDim / Math.max(w, h, 1));
+    const mw = Math.max(16, Math.round(w * scale));
+    const mh = Math.max(16, Math.round(h * scale));
+
+    const workC = document.createElement("canvas");
+    workC.width = mw;
+    workC.height = mh;
+    const workCtx = workC.getContext("2d", { willReadFrequently: true });
+    workCtx.imageSmoothingEnabled = true;
+    workCtx.clearRect(0, 0, mw, mh);
+    workCtx.drawImage(currentMaskImage, 0, 0, mw, mh);
+
+    const imgData = workCtx.getImageData(0, 0, mw, mh);
+    const px = imgData.data;
+    const total = mw * mh;
+
+    // Lapis 1: Bedah alpha per-piksel & potong sisa halo samar
+    const alphaCut = 110;
+    const binary = new Uint8Array(total);
+    for (let i = 0; i < total; i++) {
+      const a = px[i * 4 + 3];
+      if (a < alphaCut) {
+        px[i * 4 + 3] = 0;
+        binary[i] = 0;
+      } else {
+        // Normalisasi kuat di area objek agar tidak bolong-bolong
+        px[i * 4 + 3] = a >= 185 ? 255 : Math.round(((a - alphaCut) / (185 - alphaCut)) * 255);
+        binary[i] = 1;
+      }
+    }
+
+    // Lapis 2: Bersihkan serpihan / komponen terhubung kecil (4- arah)
+    const minBlobArea = Math.max(16, Math.round((mw * mh) * 0.0004));
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+
+    for (let start = 0; start < total; start++) {
+      if (!binary[start] || visited[start]) continue;
+
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = start;
+      visited[start] = 1;
+
+      while (head < tail) {
+        const cur = queue[head++];
+        const cx = cur % mw;
+        const cy = (cur - cx) / mw;
+
+        if (cx > 0) {
+          const n = cur - 1;
+          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+        }
+        if (cx + 1 < mw) {
+          const n = cur + 1;
+          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+        }
+        if (cy > 0) {
+          const n = cur - mw;
+          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+        }
+        if (cy + 1 < mh) {
+          const n = cur + mw;
+          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
+        }
+      }
+
+      if (tail < minBlobArea) {
+        for (let k = 0; k < tail; k++) {
+          const idx = queue[k];
+          binary[idx] = 0;
+          px[idx * 4 + 3] = 0;
+        }
+      }
+    }
+
+    // Lapis 3: Erosi 1 piksel pada tepi luar agar sisa halo pinggir ikut terpangkas
+    const eroded = new Uint8Array(binary);
+    for (let y = 1; y < mh - 1; y++) {
+      const row = y * mw;
+      for (let x = 1; x < mw - 1; x++) {
+        const idx = row + x;
+        if (binary[idx]) {
+          if (
+            !binary[idx - 1] ||
+            !binary[idx + 1] ||
+            !binary[idx - mw] ||
+            !binary[idx + mw]
+          ) {
+            eroded[idx] = 0;
+            px[idx * 4 + 3] = 0;
+          }
+        }
+      }
+    }
+
+    workCtx.putImageData(imgData, 0, 0);
+
+    // Bangun fillLayer bersih di resolusi penuh (w x h)
     const fillLayer = document.createElement("canvas");
     fillLayer.width = w;
     fillLayer.height = h;
     const fillCtx = fillLayer.getContext("2d");
-    fillCtx.drawImage(currentMaskImage, 0, 0, w, h);
+    fillCtx.imageSmoothingEnabled = true;
+    fillCtx.drawImage(workC, 0, 0, w, h);
     fillCtx.globalCompositeOperation = "source-in";
-    fillCtx.fillStyle = "rgba(16, 185, 129, 0.22)";
+    fillCtx.fillStyle = "rgba(16, 185, 129, 0.18)";
     fillCtx.fillRect(0, 0, w, h);
 
+    // Bangun peta tepi per-piksel (dilasi tipis dikurangi erosi)
+    const edgeWork = document.createElement("canvas");
+    edgeWork.width = mw;
+    edgeWork.height = mh;
+    const ewCtx = edgeWork.getContext("2d");
+    const ewImg = ewCtx.createImageData(mw, mh);
+    const ep = ewImg.data;
+
+    for (let y = 1; y < mh - 1; y++) {
+      const row = y * mw;
+      for (let x = 1; x < mw - 1; x++) {
+        const idx = row + x;
+        const dil =
+          eroded[idx] ||
+          eroded[idx - 1] ||
+          eroded[idx + 1] ||
+          eroded[idx - mw] ||
+          eroded[idx + mw];
+        if (dil && !eroded[idx]) {
+          const p = idx * 4;
+          ep[p] = 250;
+          ep[p + 1] = 204;
+          ep[p + 2] = 21;
+          ep[p + 3] = 255;
+        }
+      }
+    }
+    ewCtx.putImageData(ewImg, 0, 0);
+
+    // Lapis 4: Outline 2 lapis kontras (dasar gelap + garis kuning-emas tajam)
     const edgeLayer = document.createElement("canvas");
     edgeLayer.width = w;
     edgeLayer.height = h;
     const edgeCtx = edgeLayer.getContext("2d");
-    const thickness = Math.max(2, Math.round(Math.max(w, h) / 420));
+    edgeCtx.imageSmoothingEnabled = true;
 
-    edgeCtx.drawImage(currentMaskImage, -thickness, 0, w, h);
-    edgeCtx.drawImage(currentMaskImage, thickness, 0, w, h);
-    edgeCtx.drawImage(currentMaskImage, 0, -thickness, w, h);
-    edgeCtx.drawImage(currentMaskImage, 0, thickness, w, h);
-    edgeCtx.globalCompositeOperation = "destination-out";
-    edgeCtx.drawImage(currentMaskImage, 0, 0, w, h);
+    const pad = Math.max(1, Math.round(Math.max(w, h) / 700));
+    edgeCtx.save();
+    edgeCtx.globalCompositeOperation = "source-over";
+    edgeCtx.filter = "blur(0.6px)";
+    edgeCtx.drawImage(edgeWork, -pad, 0, w, h);
+    edgeCtx.drawImage(edgeWork, pad, 0, w, h);
+    edgeCtx.drawImage(edgeWork, 0, -pad, w, h);
+    edgeCtx.drawImage(edgeWork, 0, pad, w, h);
     edgeCtx.globalCompositeOperation = "source-in";
-    edgeCtx.fillStyle = "rgb(52, 211, 153)";
+    edgeCtx.fillStyle = "rgba(10, 15, 28, 0.9)";
     edgeCtx.fillRect(0, 0, w, h);
+    edgeCtx.restore();
+
+    edgeCtx.save();
+    edgeCtx.globalCompositeOperation = "source-over";
+    edgeCtx.drawImage(edgeWork, 0, 0, w, h);
+    edgeCtx.globalCompositeOperation = "source-in";
+    edgeCtx.fillStyle = "rgb(250, 204, 21)";
+    edgeCtx.fillRect(0, 0, w, h);
+    edgeCtx.restore();
 
     cachedMaskFill = fillLayer;
     cachedMaskEdge = edgeLayer;
     cachedMaskW = w;
     cachedMaskH = h;
   }
-
   function drawOutline() {
     if (!currentMaskImage) return;
 
@@ -651,7 +793,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } catch (err) {
       setBusy(false);
       console.error("MediaPipe Error:", err);
-      setStatus("Gagal AI (v43): " + (err?.message || String(err)), true);
+      setStatus("Gagal AI (v44): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
