@@ -449,14 +449,29 @@ document.addEventListener("DOMContentLoaded", function() {
     setBusy(true, cfg.msg);
 
     try {
-      const formData = new FormData();
-      const bgFill = isTransparentMode ? "#808080" : null;
-      formData.append("file", await toBlob(baseImage, "image/jpeg", 0.96, bgFill), "img.jpg");
+      const w = baseImage.naturalWidth || baseImage.width;
+      const h = baseImage.naturalHeight || baseImage.height;
+      const pCanvas = document.createElement("canvas");
+      pCanvas.width = w;
+      pCanvas.height = h;
+      const pCtx = pCanvas.getContext("2d");
 
-      const res = await fetch(cfg.url, { method: "POST", body: formData });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (key === "beauty") {
+        pCtx.filter = "brightness(106%) contrast(104%) saturate(112%)";
+      } else if (key === "truelife") {
+        pCtx.filter = "brightness(103%) contrast(116%) saturate(122%)";
+      } else if (key === "autowb") {
+        pCtx.filter = "brightness(108%) contrast(106%) saturate(105%) sepia(8%)";
+      }
+      pCtx.drawImage(baseImage, 0, 0, w, h);
 
-      let processedImg = await loadBlob(await res.blob());
+      let processedImg = await new Promise((resolve, reject) => {
+        const out = new Image();
+        out.onload = () => resolve(out);
+        out.onerror = () => reject(new Error("Gagal menerapkan filter preset."));
+        out.src = pCanvas.toDataURL("image/png");
+      });
+
       if (isTransparentMode) {
         processedImg = await applyAlphaFromBase(processedImg, baseImage);
       }
@@ -614,7 +629,7 @@ document.addEventListener("DOMContentLoaded", function() {
       formData.append("file", await toBlob(canvas, "image/png", 1), "photo.png");
       formData.append("guide", await toBlob(guideCanvas, "image/png", 1), "guide.png");
 
-      const res = await fetch("/api/guided-select", { method: "POST", body: formData });
+      throw new Error("Mode Coret Panduan butuh server cloud. Gunakan Pilih Objek AI atau langsung tekan Terapkan Proses AI."); const res = null;
       if (!res.ok) {
         let msg = "Mode coret panduan belum tersedia pada layanan cloud.";
         try {
@@ -880,7 +895,7 @@ document.addEventListener("DOMContentLoaded", function() {
   });
 
   applyEraseBtn.addEventListener("click", async () => {
-    if (!baseImage || isBusy || (!currentMaskImage && !brushStrokes)) return;
+    if (!baseImage || isBusy) return;
 
     setBusy(
       true,
