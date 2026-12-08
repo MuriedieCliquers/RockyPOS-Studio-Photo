@@ -1,0 +1,20 @@
+{
+  "name": "rockypos-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.17"
+  },
+  "scripts": {
+    "check": "node --check netlify/functions/sam-select.mjs && node --check netlify/functions/remove-background.mjs && node --check netlify/functions/refine-background.mjs && node --check netlify/functions/guided-select.mjs && node --check public/js/script.js"
+  },
+  "dependencies": {
+    "@fal-ai/client": "^1.11.0",
+    "@meta-sam/parser": "^0.1.0",
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "jpeg-js": "^0.4.4",
+    "openai": "^5.20.0",
+    "pngjs": "^7.0.0"
+  }
+}

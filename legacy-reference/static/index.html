@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>RockyPOS Studio Foto</title>
+<link rel="stylesheet" href="css/style.css?v=14">
+</head>
+<body>
+<div class="studio-wrapper">
+  <header class="top-bar glass-panel">
+    <span class="brand-title">RockyPOS Studio</span>
+    <button type="button" id="resetBtn" class="btn-mini" disabled>↺ Reset</button>
+  </header>
+  <main class="canvas-stage">
+    <div id="statusOverlay" class="status-overlay"><span id="statusText">Pilih foto untuk mulai mengedit</span></div>
+    <div class="canvas-stack">
+      <canvas id="photoCanvas"></canvas>
+      <canvas id="maskCanvas"></canvas>
+    </div>
+  </main>
+  <section id="autoDrawer" class="floating-drawer glass-panel hidden">
+    <div class="drawer-header"><span>✨ Menu Auto (Instant Edit)</span><button type="button" class="btn-close-drawer" data-close>✕</button></div>
+    <div class="drawer-grid">
+      <button type="button" id="beautyBtn" class="btn-preset" disabled>💎 Beauty Natural (A+)</button>
+      <button type="button" id="trueLifeBtn" class="btn-preset" disabled>✨ Mode Mata Nyata</button>
+      <button type="button" id="autoWbBtn" class="btn-preset" disabled>☀️ Koreksi Lampu</button>
+    </div>
+  </section>
+  <section id="manualDrawer" class="floating-drawer glass-panel hidden">
+    <div class="drawer-header"><span>🎛️ Penyesuaian Manual</span><button type="button" class="btn-close-drawer" data-close>✕</button></div>
+    <div class="sliders-compact">
+      <label class="slider-row"><span>Kecerahan: <strong id="brightnessVal">100%</strong></span><input type="range" id="brightness" min="50" max="150" value="100" disabled></label>
+      <label class="slider-row"><span>Kontras: <strong id="contrastVal">100%</strong></span><input type="range" id="contrast" min="50" max="150" value="100" disabled></label>
+      <label class="slider-row"><span>Saturasi: <strong id="saturationVal">100%</strong></span><input type="range" id="saturation" min="0" max="200" value="100" disabled></label>
+    </div>
+  </section>
+  <section id="eraseDrawer" class="floating-drawer glass-panel hidden">
+    <div class="drawer-header"><span>🖊️ Gambar Garis pada Background yang Dihapus</span><button type="button" class="btn-close-drawer" data-close>✕</button></div>
+    <div class="erase-controls">
+      <label class="brush-size-row"><span>Ukuran Garis: <strong id="pathWidthVal">28 px</strong></span><input type="range" id="pathWidthInput" min="8" max="96" value="28" disabled></label><p class="erase-hint">Tarik satu atau beberapa garis melewati area background yang ingin dihapus. Garis adalah petunjuk AI, bukan area yang langsung dihapus. Hindari menggores bagian objek.</p>
+      <div class="erase-actions">
+        <button type="button" id="clearMaskBtn" class="btn-sub" disabled>Hapus Garis</button>
+        <button type="button" id="applyEraseBtn" class="btn-apply-erase" disabled>✂️ Terapkan Hapus Background</button>
+      </div>
+    </div>
+  </section>
+  <input type="file" id="uploadInput" accept="image/*" hidden>
+  <nav class="bottom-dock glass-panel">
+    <button type="button" id="addImageBtn" class="dock-btn highlight-cyan"><span class="ico">➕</span><span class="lbl">Add Image</span></button>
+    <button type="button" id="menuAutoBtn" class="dock-btn highlight-gold" data-drawer="autoDrawer"><span class="ico">✨</span><span class="lbl">Auto</span></button>
+    <button type="button" id="menuManualBtn" class="dock-btn" data-drawer="manualDrawer"><span class="ico">🎛️</span><span class="lbl">Manual</span></button>
+    <button type="button" id="menuEraseBtn" class="dock-btn" data-drawer="eraseDrawer"><span class="ico">✂️</span><span class="lbl">Hapus</span></button>
+    <button type="button" id="mirrorBtn" class="dock-btn"><span class="ico">⇄</span><span class="lbl">Cermin</span></button>
+    <button type="button" id="rotateBtn" class="dock-btn"><span class="ico">↻</span><span class="lbl">Putar</span></button>
+    <button type="button" id="compareBtn" class="dock-btn"><span class="ico">👁️</span><span class="lbl">Asli</span></button>
+    <button type="button" id="downloadBtn" class="dock-btn highlight-cyan"><span class="ico">💾</span><span class="lbl">Unduh</span></button>
+  </nav>
+</div>
+<script src="js/script.js?v=14"></script>
+</body>
+</html>
