@@ -1,4 +1,15 @@
 
+async function safeLoadImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = (err) => { URL.revokeObjectURL(url); reject(new Error("Gagal membaca file gambar.")); };
+    img.src = url;
+  });
+}
+
+
 window.addEventListener("error", function(e) {
   alert("Error JS: " + e.message + " (baris " + e.lineno + ")");
 });
@@ -672,7 +683,35 @@ document.addEventListener("DOMContentLoaded", function() {
       const cleanName = file.name
         .replace(/\.[^/.]+$/, "")
         .replace(/(-rockypos)+$/i, "") || "hasil-edit";
-      const loadedImg = await loadBlob(file, cleanName);
+      baseFileName = cleanName;
+      const loadedImg = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxSide = typeof MAX_SIDE !== "undefined" ? MAX_SIDE : 2048;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (Math.max(w, h) > maxSide) {
+              const ratio = maxSide / Math.max(w, h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            c.getContext("2d").drawImage(img, 0, 0, w, h);
+            const resized = new Image();
+            resized.onload = () => resolve(resized);
+            resized.onerror = () => reject(new Error("Gagal memproses kanvas foto."));
+            resized.src = c.toDataURL("image/png");
+          };
+          img.onerror = () => reject(new Error("Format foto tidak didukung browser."));
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => reject(new Error("Gagal membaca file dari galeri."));
+        reader.readAsDataURL(file);
+      });
 
       pristineImage = loadedImg;
       baseImage = loadedImg;
