@@ -1,4 +1,3 @@
-
 async function safeLoadImageFile(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -987,4 +986,4 @@ document.addEventListener("DOMContentLoaded", function() {
   pathWidthVal.textContent = `${pathWidthInput.value} px`;
   setEnabled(false);
 
-}
+};
