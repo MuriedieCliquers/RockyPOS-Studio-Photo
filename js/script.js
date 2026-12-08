@@ -683,7 +683,7 @@ document.addEventListener("DOMContentLoaded", function() {
       const cleanName = file.name
         .replace(/\.[^/.]+$/, "")
         .replace(/(-rockypos)+$/i, "") || "hasil-edit";
-      baseFileName = cleanName;
+      originalFileName = cleanName;
       const loadedImg = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -986,4 +986,4 @@ document.addEventListener("DOMContentLoaded", function() {
   updateLabels();
   pathWidthVal.textContent = `${pathWidthInput.value} px`;
   setEnabled(false);
-};
+
