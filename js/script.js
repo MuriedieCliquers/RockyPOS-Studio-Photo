@@ -270,8 +270,7 @@ document.addEventListener("DOMContentLoaded", function() {
     syncGuideCanvas();
   }
 
-  function buildMaskLayers(w, h) {
-    // Lapis 0: Grid kerja terkontrol agar bedah warna per-piksel tetap ringan di HP
+  function buildCleanedMaskCanvas(maskSource, w, h) {
     const maxWorkDim = 480;
     const scale = Math.min(1, maxWorkDim / Math.max(w, h, 1));
     const mw = Math.max(16, Math.round(w * scale));
@@ -283,13 +282,13 @@ document.addEventListener("DOMContentLoaded", function() {
     const workCtx = workC.getContext("2d", { willReadFrequently: true });
     workCtx.imageSmoothingEnabled = true;
     workCtx.clearRect(0, 0, mw, mh);
-    workCtx.drawImage(currentMaskImage, 0, 0, mw, mh);
+    workCtx.drawImage(maskSource, 0, 0, mw, mh);
 
     const imgData = workCtx.getImageData(0, 0, mw, mh);
     const px = imgData.data;
     const total = mw * mh;
 
-    // Lapis 1: Bedah alpha per-piksel & potong sisa halo samar
+    // Lapis 1: Bedah alpha per-piksel & buang halo samar
     const alphaCut = 110;
     const binary = new Uint8Array(total);
     for (let i = 0; i < total; i++) {
@@ -298,22 +297,19 @@ document.addEventListener("DOMContentLoaded", function() {
         px[i * 4 + 3] = 0;
         binary[i] = 0;
       } else {
-        // Normalisasi kuat di area objek agar tidak bolong-bolong
         px[i * 4 + 3] = a >= 185 ? 255 : Math.round(((a - alphaCut) / (185 - alphaCut)) * 255);
         binary[i] = 1;
       }
     }
 
-    // Lapis 2: Bersihkan serpihan / komponen terhubung kecil (4- arah)
+    // Lapis 2: Buang serpihan / komponen terhubung kecil (4-arah)
     const minBlobArea = Math.max(16, Math.round((mw * mh) * 0.0004));
     const visited = new Uint8Array(total);
     const queue = new Int32Array(total);
 
     for (let start = 0; start < total; start++) {
       if (!binary[start] || visited[start]) continue;
-
-      let head = 0;
-      let tail = 0;
+      let head = 0, tail = 0;
       queue[tail++] = start;
       visited[start] = 1;
 
@@ -321,23 +317,10 @@ document.addEventListener("DOMContentLoaded", function() {
         const cur = queue[head++];
         const cx = cur % mw;
         const cy = (cur - cx) / mw;
-
-        if (cx > 0) {
-          const n = cur - 1;
-          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
-        }
-        if (cx + 1 < mw) {
-          const n = cur + 1;
-          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
-        }
-        if (cy > 0) {
-          const n = cur - mw;
-          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
-        }
-        if (cy + 1 < mh) {
-          const n = cur + mw;
-          if (binary[n] && !visited[n]) { visited[n] = 1; queue[tail++] = n; }
-        }
+        if (cx > 0 && binary[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
+        if (cx + 1 < mw && binary[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
+        if (cy > 0 && binary[cur - mw] && !visited[cur - mw]) { visited[cur - mw] = 1; queue[tail++] = cur - mw; }
+        if (cy + 1 < mh && binary[cur + mw] && !visited[cur + mw]) { visited[cur + mw] = 1; queue[tail++] = cur + mw; }
       }
 
       if (tail < minBlobArea) {
@@ -349,95 +332,75 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     }
 
-    // Lapis 3: Erosi 1 piksel pada tepi luar agar sisa halo pinggir ikut terpangkas
-    const eroded = new Uint8Array(binary);
+    // Lapis 3: Erosi 1 piksel tepi luar untuk memangkas sisa halo pinggir
     for (let y = 1; y < mh - 1; y++) {
       const row = y * mw;
       for (let x = 1; x < mw - 1; x++) {
         const idx = row + x;
-        if (binary[idx]) {
-          if (
-            !binary[idx - 1] ||
-            !binary[idx + 1] ||
-            !binary[idx - mw] ||
-            !binary[idx + mw]
-          ) {
-            eroded[idx] = 0;
-            px[idx * 4 + 3] = 0;
-          }
+        if (binary[idx] && (!binary[idx - 1] || !binary[idx + 1] || !binary[idx - mw] || !binary[idx + mw])) {
+          px[idx * 4 + 3] = 0;
         }
       }
     }
 
     workCtx.putImageData(imgData, 0, 0);
 
-    // Bangun fillLayer bersih di resolusi penuh (w x h)
+    const outMask = document.createElement("canvas");
+    outMask.width = w;
+    outMask.height = h;
+    const outCtx = outMask.getContext("2d");
+    outCtx.imageSmoothingEnabled = true;
+    outCtx.filter = "blur(1.2px)";
+    outCtx.drawImage(workC, 0, 0, w, h);
+    return outMask;
+  }
+
+  function buildMaskLayers(w, h) {
+    const cleanMask = buildCleanedMaskCanvas(currentMaskImage, w, h);
+
     const fillLayer = document.createElement("canvas");
     fillLayer.width = w;
     fillLayer.height = h;
     const fillCtx = fillLayer.getContext("2d");
-    fillCtx.imageSmoothingEnabled = true;
-    fillCtx.drawImage(workC, 0, 0, w, h);
+    fillCtx.drawImage(cleanMask, 0, 0, w, h);
     fillCtx.globalCompositeOperation = "source-in";
     fillCtx.fillStyle = "rgba(16, 185, 129, 0.18)";
     fillCtx.fillRect(0, 0, w, h);
 
-    // Bangun peta tepi per-piksel (dilasi tipis dikurangi erosi)
-    const edgeWork = document.createElement("canvas");
-    edgeWork.width = mw;
-    edgeWork.height = mh;
-    const ewCtx = edgeWork.getContext("2d");
-    const ewImg = ewCtx.createImageData(mw, mh);
-    const ep = ewImg.data;
-
-    for (let y = 1; y < mh - 1; y++) {
-      const row = y * mw;
-      for (let x = 1; x < mw - 1; x++) {
-        const idx = row + x;
-        const dil =
-          eroded[idx] ||
-          eroded[idx - 1] ||
-          eroded[idx + 1] ||
-          eroded[idx - mw] ||
-          eroded[idx + mw];
-        if (dil && !eroded[idx]) {
-          const p = idx * 4;
-          ep[p] = 250;
-          ep[p + 1] = 204;
-          ep[p + 2] = 21;
-          ep[p + 3] = 255;
-        }
-      }
-    }
-    ewCtx.putImageData(ewImg, 0, 0);
-
-    // Lapis 4: Outline 2 lapis kontras (dasar gelap + garis kuning-emas tajam)
+    const thickness = Math.max(2, Math.round(Math.max(w, h) / 420));
     const edgeLayer = document.createElement("canvas");
     edgeLayer.width = w;
     edgeLayer.height = h;
     const edgeCtx = edgeLayer.getContext("2d");
-    edgeCtx.imageSmoothingEnabled = true;
 
-    const pad = Math.max(1, Math.round(Math.max(w, h) / 700));
-    edgeCtx.save();
-    edgeCtx.globalCompositeOperation = "source-over";
-    edgeCtx.filter = "blur(0.6px)";
-    edgeCtx.drawImage(edgeWork, -pad, 0, w, h);
-    edgeCtx.drawImage(edgeWork, pad, 0, w, h);
-    edgeCtx.drawImage(edgeWork, 0, -pad, w, h);
-    edgeCtx.drawImage(edgeWork, 0, pad, w, h);
+    // Dasar gelap kontras agar garis mudah dibaca di latar terang/gelap
+    edgeCtx.drawImage(cleanMask, -thickness, 0, w, h);
+    edgeCtx.drawImage(cleanMask, thickness, 0, w, h);
+    edgeCtx.drawImage(cleanMask, 0, -thickness, w, h);
+    edgeCtx.drawImage(cleanMask, 0, thickness, w, h);
+    edgeCtx.globalCompositeOperation = "destination-out";
+    edgeCtx.drawImage(cleanMask, 0, 0, w, h);
     edgeCtx.globalCompositeOperation = "source-in";
     edgeCtx.fillStyle = "rgba(10, 15, 28, 0.9)";
     edgeCtx.fillRect(0, 0, w, h);
-    edgeCtx.restore();
 
-    edgeCtx.save();
+    // Lapisan garis terang di atas dasar gelap
+    const topEdge = document.createElement("canvas");
+    topEdge.width = w;
+    topEdge.height = h;
+    const topCtx = topEdge.getContext("2d");
+    topCtx.drawImage(cleanMask, -thickness, 0, w, h);
+    topCtx.drawImage(cleanMask, thickness, 0, w, h);
+    topCtx.drawImage(cleanMask, 0, -thickness, w, h);
+    topCtx.drawImage(cleanMask, 0, thickness, w, h);
+    topCtx.globalCompositeOperation = "destination-out";
+    topCtx.drawImage(cleanMask, 0, 0, w, h);
+    topCtx.globalCompositeOperation = "source-in";
+    topCtx.fillStyle = "rgb(250, 204, 21)";
+    topCtx.fillRect(0, 0, w, h);
+
     edgeCtx.globalCompositeOperation = "source-over";
-    edgeCtx.drawImage(edgeWork, 0, 0, w, h);
-    edgeCtx.globalCompositeOperation = "source-in";
-    edgeCtx.fillStyle = "rgb(250, 204, 21)";
-    edgeCtx.fillRect(0, 0, w, h);
-    edgeCtx.restore();
+    edgeCtx.drawImage(topEdge, 0, 0, w, h);
 
     cachedMaskFill = fillLayer;
     cachedMaskEdge = edgeLayer;
@@ -793,7 +756,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } catch (err) {
       setBusy(false);
       console.error("MediaPipe Error:", err);
-      setStatus("Gagal AI (v44): " + (err?.message || String(err)), true);
+      setStatus("Gagal AI (v45): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
@@ -1088,26 +1051,16 @@ document.addEventListener("DOMContentLoaded", function() {
 
     try {
       let outBlob;
-      if (currentMaskImage) {
-        const outC = document.createElement("canvas");
-        outC.width = canvas.width;
-        outC.height = canvas.height;
-        const oCtx = outC.getContext("2d");
-        oCtx.drawImage(canvas, 0, 0);
-        oCtx.globalCompositeOperation = "destination-in";
-        oCtx.drawImage(currentMaskImage, 0, 0, canvas.width, canvas.height);
-        outBlob = await new Promise(r => outC.toBlob(r, "image/png"));
-      } else {
-        const maskImg = await runMediaPipeSegment();
-        const outC = document.createElement("canvas");
-        outC.width = canvas.width;
-        outC.height = canvas.height;
-        const oCtx = outC.getContext("2d");
-        oCtx.drawImage(canvas, 0, 0);
-        oCtx.globalCompositeOperation = "destination-in";
-        oCtx.drawImage(maskImg, 0, 0, canvas.width, canvas.height);
-        outBlob = await new Promise(r => outC.toBlob(r, "image/png"));
-      }
+      const rawMask = currentMaskImage || (await runMediaPipeSegment());
+      const finalMask = buildCleanedMaskCanvas(rawMask, canvas.width, canvas.height);
+      const outC = document.createElement("canvas");
+      outC.width = canvas.width;
+      outC.height = canvas.height;
+      const oCtx = outC.getContext("2d");
+      oCtx.drawImage(canvas, 0, 0);
+      oCtx.globalCompositeOperation = "destination-in";
+      oCtx.drawImage(finalMask, 0, 0, canvas.width, canvas.height);
+      outBlob = await new Promise(r => outC.toBlob(r, "image/png"));
       baseImage = await loadBlob(new Blob([outBlob], { type: "image/png" }));
       pristineRotationDeg = rotationDeg;
       pristineMirrored = isMirrored;
