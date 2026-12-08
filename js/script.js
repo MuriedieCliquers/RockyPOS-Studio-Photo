@@ -581,12 +581,46 @@ document.addEventListener("DOMContentLoaded", function() {
     const result = window._mpSegmenter.segment(canvas);
     const confMask = result.confidenceMasks[0];
     const maskFloats = confMask.getAsFloat32Array();
+    const mw = confMask.width || canvas.width;
+    const mh = confMask.height || canvas.height;
     const w = canvas.width;
     const h = canvas.height;
+
+    const rawMaskCanvas = document.createElement("canvas");
+    rawMaskCanvas.width = mw;
+    rawMaskCanvas.height = mh;
+    const rawCtx = rawMaskCanvas.getContext("2d");
+    const rawImg = rawCtx.createImageData(mw, mh);
+
+    // Smoothstep threshold (0.38 - 0.68) untuk tepi lebih halus & mengurangi sisa halo pinggir
+    const edgeLow = 0.38;
+    const edgeHigh = 0.68;
+    const len = Math.min(maskFloats.length, mw * mh);
+
+    for (let i = 0; i < len; i++) {
+      const s = maskFloats[i];
+      let alpha = 0;
+      if (s >= edgeHigh) {
+        alpha = 255;
+      } else if (s > edgeLow) {
+        const t = (s - edgeLow) / (edgeHigh - edgeLow);
+        const smoothT = t * t * (3 - 2 * t);
+        alpha = Math.round(smoothT * 255);
+      }
+      const idx = i * 4;
+      rawImg.data[idx] = 255;
+      rawImg.data[idx + 1] = 255;
+      rawImg.data[idx + 2] = 255;
+      rawImg.data[idx + 3] = alpha;
+    }
+    rawCtx.putImageData(rawImg, 0, 0);
+
     const mCanvas = document.createElement("canvas");
     mCanvas.width = w;
     mCanvas.height = h;
     const mCtx = mCanvas.getContext("2d");
+    mCtx.imageSmoothingEnabled = true;
+    mCtx.filter = "blur(1.5px)";
     const mImg = mCtx.createImageData(w, h);
 
     for (let i = 0; i < maskFloats.length; i++) {
@@ -617,7 +651,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } catch (err) {
       setBusy(false);
       console.error("MediaPipe Error:", err);
-      setStatus("Gagal AI (v42): " + (err?.message || String(err)), true);
+      setStatus("Gagal AI (v43): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
