@@ -567,7 +567,15 @@ document.addEventListener("DOMContentLoaded", function() {
         window._samCtx = { model, processor, RawImage, Tensor };
       }
       const { model, processor, RawImage, Tensor } = window._samCtx;
-      const imgDataUrl = canvas.toDataURL("image/png");
+      const maxAiSide = 512;
+      const aiScale = Math.min(1, maxAiSide / Math.max(canvas.width, canvas.height));
+      const aiW = Math.max(1, Math.round(canvas.width * aiScale));
+      const aiH = Math.max(1, Math.round(canvas.height * aiScale));
+      const aiCanvas = document.createElement("canvas");
+      aiCanvas.width = aiW;
+      aiCanvas.height = aiH;
+      aiCanvas.getContext("2d").drawImage(canvas, 0, 0, aiW, aiH);
+      const imgDataUrl = aiCanvas.toDataURL("image/jpeg", 0.9);
       if (window._samLastUrl !== imgDataUrl) {
         setBusy(true, "Menganalisis objek foto...");
         const rawImg = await RawImage.read(imgDataUrl);
@@ -577,8 +585,8 @@ document.addEventListener("DOMContentLoaded", function() {
       }
       const origSize = window._samInputs.original_sizes[0];
       const reshapedSize = window._samInputs.reshaped_input_sizes[0];
-      const scaleX = reshapedSize[1] / origSize[1];
-      const scaleY = reshapedSize[0] / origSize[0];
+      const scaleX = reshapedSize[1] / canvas.width;
+      const scaleY = reshapedSize[0] / canvas.height;
       const pts = samPoints.map(p => [p.x * scaleX, p.y * scaleY]);
       const lbls = samPoints.map(p => (p.label === "negative" || p.label === 0) ? 0n : 1n);
       const inputPoints = new Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]);
@@ -589,8 +597,8 @@ document.addEventListener("DOMContentLoaded", function() {
       let bestIdx = 0;
       for (let i = 1; i < scores.length; i++) if (scores[i] > scores[bestIdx]) bestIdx = i;
       const maskTensor = Array.isArray(masks) ? masks[0] : masks;
-      const w = canvas.width;
-      const h = canvas.height;
+      const w = origSize[1];
+      const h = origSize[0];
       const pixelCount = w * h;
       const maskData = maskTensor.data;
       const offset = bestIdx * pixelCount;
@@ -853,7 +861,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
     hasGuideStroke = true;
     clearMaskBtn.disabled = false;
-    applyEraseBtn.disabled = true;
+    applyEraseBtn.disabled = !Boolean(baseImage);
   });
 
   maskCanvas.addEventListener("pointermove", (e) => {
