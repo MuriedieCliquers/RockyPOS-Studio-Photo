@@ -987,3 +987,4 @@ document.addEventListener("DOMContentLoaded", function() {
   pathWidthVal.textContent = `${pathWidthInput.value} px`;
   setEnabled(false);
 
+}
