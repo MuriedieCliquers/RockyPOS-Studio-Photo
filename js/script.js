@@ -547,7 +547,7 @@ document.addEventListener("DOMContentLoaded", function() {
         setBusy(true, "Memuat model AI Select Object (pertama kali)...");
         const tfUrl = "https://cdn" + ".jsdelivr.net/npm/@huggingface/transformers@3.4.1/+esm";
         const { SamModel, AutoProcessor, RawImage, Tensor } = await import(tfUrl);
-        const model = await SamModel.from_pretrained("Xenova/slimsam-77-uniform", { dtype: "fp16" });
+        const model = await SamModel.from_pretrained("Xenova/slimsam-77-uniform", { dtype: "q8" });
         const processor = await AutoProcessor.from_pretrained("Xenova/slimsam-77-uniform");
         window._samCtx = { model, processor, RawImage, Tensor };
       }
@@ -560,10 +560,14 @@ document.addEventListener("DOMContentLoaded", function() {
         window._samEmbeddings = await model.get_image_embeddings(window._samInputs);
         window._samLastUrl = imgDataUrl;
       }
-      const pts = samPoints.map(p => [p.x, p.y]);
-      const lbls = samPoints.map(p => BigInt(p.label !== undefined ? p.label : 1));
-      const inputPoints = new Tensor("float32", pts.flat(), [1, 1, pts.length, 2]);
-      const inputLabels = new Tensor("int64", lbls, [1, 1, lbls.length]);
+      const origSize = window._samInputs.original_sizes[0];
+      const reshapedSize = window._samInputs.reshaped_input_sizes[0];
+      const scaleX = reshapedSize[1] / origSize[1];
+      const scaleY = reshapedSize[0] / origSize[0];
+      const pts = samPoints.map(p => [p.x * scaleX, p.y * scaleY]);
+      const lbls = samPoints.map(p => (p.label === "negative" || p.label === 0) ? 0n : 1n);
+      const inputPoints = new Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]);
+      const inputLabels = new Tensor("int64", new BigInt64Array(lbls), [1, 1, lbls.length]);
       const outputs = await model({ ...window._samEmbeddings, input_points: inputPoints, input_labels: inputLabels });
       const masks = await processor.post_process_masks(outputs.pred_masks, window._samInputs.original_sizes, window._samInputs.reshaped_input_sizes);
       const scores = outputs.iou_scores.data;
