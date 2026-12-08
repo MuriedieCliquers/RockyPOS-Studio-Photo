@@ -618,9 +618,41 @@ document.addEventListener("DOMContentLoaded", function() {
       drawOutline();
       setEnabled(Boolean(baseImage));
     } catch (err) {
-      setBusy(false);
-      console.error("SAM Error:", err); setStatus("SAM Error: " + (err?.message || String(err)), true);
-      setEnabled(Boolean(baseImage));
+      console.warn("SAM WASM limit di perangkat ini, beralih ke deteksi objek ringan:", err);
+      try {
+        setBusy(true, "Beralih ke mode deteksi objek hemat memori...");
+        const bgUrl = "https://cdn" + ".jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
+        const mod = await import(bgUrl);
+        const removeBg = mod.default || mod.removeBackground;
+        const maxAi = 512;
+        const sc = Math.min(1, maxAi / Math.max(canvas.width, canvas.height));
+        const sCan = document.createElement("canvas");
+        sCan.width = Math.max(1, Math.round(canvas.width * sc));
+        sCan.height = Math.max(1, Math.round(canvas.height * sc));
+        sCan.getContext("2d").drawImage(canvas, 0, 0, sCan.width, sCan.height);
+        const inBlob = await new Promise(r => sCan.toBlob(r, "image/png"));
+        const resBlob = await removeBg(inBlob, { model: "isnet_quint8" });
+        const cutImg = await loadBlob(new Blob([resBlob], { type: "image/png" }));
+        const mCan = document.createElement("canvas");
+        mCan.width = canvas.width;
+        mCan.height = canvas.height;
+        const mCtx = mCan.getContext("2d");
+        mCtx.drawImage(cutImg, 0, 0, canvas.width, canvas.height);
+        const id = mCtx.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < id.data.length; i += 4) {
+          const a = id.data[i + 3];
+          id.data[i] = a; id.data[i + 1] = a; id.data[i + 2] = a; id.data[i + 3] = a;
+        }
+        mCtx.putImageData(id, 0, 0);
+        currentMaskImage = await loadBlob(await new Promise(r => mCan.toBlob(r, "image/png")));
+        setBusy(false);
+        drawOutline();
+        setEnabled(Boolean(baseImage));
+      } catch (fbErr) {
+        setBusy(false);
+        setStatus("Gagal mendeteksi objek: " + (fbErr?.message || String(fbErr)), true);
+        setEnabled(Boolean(baseImage));
+      }
     }
   }
 
@@ -927,7 +959,7 @@ document.addEventListener("DOMContentLoaded", function() {
         const bgUrl = "https://cdn" + ".jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
         const mod = await import(bgUrl);
         const removeBg = mod.default || mod.removeBackground;
-        outBlob = await removeBg(await toBlob(canvas, "image/png", 1));
+        outBlob = await removeBg(await toBlob(canvas, "image/png", 1), { model: "isnet_quint8" });
       }
       baseImage = await loadBlob(new Blob([outBlob], { type: "image/png" }));
       pristineRotationDeg = rotationDeg;
