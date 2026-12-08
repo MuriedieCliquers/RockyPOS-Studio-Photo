@@ -270,6 +270,45 @@ document.addEventListener("DOMContentLoaded", function() {
     syncGuideCanvas();
   }
 
+  function readCssHairAndPoseConfig() {
+    const fallback = {
+      angles: [75, 90, 105, -25, 25, 15, -15],
+      reach: 6,
+      step: 2,
+      contrastMin: 22,
+      strandAlpha: 155
+    };
+    try {
+      if (typeof document === "undefined" || !document.body) return fallback;
+      const probe = document.createElement("div");
+      probe.className = "rockypos-hair-pattern-ref";
+      probe.style.position = "fixed";
+      probe.style.left = "-9999px";
+      probe.style.top = "-9999px";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const cs = getComputedStyle(probe);
+      const rawAngles = (cs.getPropertyValue("--hair-strand-angles") || "").replace(/["']/g, "").trim();
+      const parsedAngles = rawAngles
+        ? rawAngles.split(",").map(v => parseFloat(v.trim())).filter(n => !Number.isNaN(n))
+        : fallback.angles;
+      const reach = Math.max(2, Math.min(14, parseInt(cs.getPropertyValue("--hair-strand-reach"), 10) || fallback.reach));
+      const step = Math.max(1, Math.min(4, parseInt(cs.getPropertyValue("--hair-strand-step"), 10) || fallback.step));
+      const contrastMin = Math.max(8, Math.min(80, parseFloat(cs.getPropertyValue("--hair-edge-contrast-min")) || fallback.contrastMin));
+      const strandAlpha = Math.max(60, Math.min(235, parseInt(cs.getPropertyValue("--hair-strand-alpha"), 10) || fallback.strandAlpha));
+      document.body.removeChild(probe);
+      return {
+        angles: parsedAngles.length ? parsedAngles : fallback.angles,
+        reach,
+        step,
+        contrastMin,
+        strandAlpha
+      };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
   function buildCleanedMaskCanvas(maskSource, w, h) {
     const maxWorkDim = 480;
     const scale = Math.min(1, maxWorkDim / Math.max(w, h, 1));
@@ -288,7 +327,6 @@ document.addEventListener("DOMContentLoaded", function() {
     const px = imgData.data;
     const total = mw * mh;
 
-    // Lapis 1: Bedah alpha per-piksel & buang halo samar
     const alphaCut = 110;
     const binary = new Uint8Array(total);
     for (let i = 0; i < total; i++) {
@@ -302,7 +340,6 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     }
 
-    // Lapis 2: Buang serpihan / komponen terhubung kecil (4-arah)
     const minBlobArea = Math.max(16, Math.round((mw * mh) * 0.0004));
     const visited = new Uint8Array(total);
     const queue = new Int32Array(total);
@@ -332,7 +369,6 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     }
 
-    // Lapis 3: Erosi 1 piksel tepi luar untuk memangkas sisa halo pinggir
     for (let y = 1; y < mh - 1; y++) {
       const row = y * mw;
       for (let x = 1; x < mw - 1; x++) {
@@ -343,7 +379,6 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     }
 
-    // Lapis 4 (Offscreen): Analisa paduan warna objek & garis batas tipis dengan efek kontras-saturasi
     if (typeof canvas !== "undefined" && canvas.width > 0 && canvas.height > 0) {
       const refC = document.createElement("canvas");
       refC.width = mw;
@@ -355,45 +390,115 @@ document.addEventListener("DOMContentLoaded", function() {
       const refPx = refCtx.getImageData(0, 0, mw, mh).data;
 
       let objR = 0, objG = 0, objB = 0, objCount = 0;
+      let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+
       for (let i = 0; i < total; i++) {
-        if (px[i * 4 + 3] > 200) {
-          const p = i * 4;
+        const p = i * 4;
+        const a = px[p + 3];
+        if (a > 210) {
           objR += refPx[p];
           objG += refPx[p + 1];
           objB += refPx[p + 2];
           objCount++;
+        } else if (a === 0) {
+          bgR += refPx[p];
+          bgG += refPx[p + 1];
+          bgB += refPx[p + 2];
+          bgCount++;
         }
       }
 
-      if (objCount > 20) {
-        objR /= objCount;
-        objG /= objCount;
-        objB /= objCount;
+      if (objCount > 20 && bgCount > 20) {
+        objR /= objCount; objG /= objCount; objB /= objCount;
+        bgR /= bgCount; bgG /= bgCount; bgB /= bgCount;
 
         for (let y = 1; y < mh - 1; y++) {
           const row = y * mw;
           for (let x = 1; x < mw - 1; x++) {
             const idx = row + x;
-            if (px[idx * 4 + 3] > 0) continue;
-
-            const hasNeighborObj =
-              px[(idx - 1) * 4 + 3] > 180 ||
-              px[(idx + 1) * 4 + 3] > 180 ||
-              px[(idx - mw) * 4 + 3] > 180 ||
-              px[(idx + mw) * 4 + 3] > 180;
-
-            if (!hasNeighborObj) continue;
-
             const p = idx * 4;
+            const a = px[p + 3];
+
             const distToObj =
               Math.abs(refPx[p] - objR) +
               Math.abs(refPx[p + 1] - objG) +
               Math.abs(refPx[p + 2] - objB);
+            const distToBg =
+              Math.abs(refPx[p] - bgR) +
+              Math.abs(refPx[p + 1] - bgG) +
+              Math.abs(refPx[p + 2] - bgB);
 
-            // Jika sangat selaras dengan paduan warna objek pada batas tipis, tarik masuk halus
-            if (distToObj < 72) {
-              px[idx * 4 + 3] = 210;
+            if (a > 0 && distToBg + 18 < distToObj) {
+              px[p + 3] = 0;
+              continue;
             }
+
+            if (a === 0 && distToObj < 42 && distToObj + 25 < distToBg) {
+              const hasNeighborObj =
+                px[(idx - 1) * 4 + 3] > 200 ||
+                px[(idx + 1) * 4 + 3] > 200 ||
+                px[(idx - mw) * 4 + 3] > 200 ||
+                px[(idx + mw) * 4 + 3] > 200;
+              if (hasNeighborObj) {
+                px[p + 3] = 200;
+              }
+            }
+          }
+        }
+      }
+
+      const hairCfg = readCssHairAndPoseConfig();
+      const luma = new Float32Array(total);
+      for (let i = 0; i < total; i++) {
+        const p = i * 4;
+        luma[i] = 0.299 * refPx[p] + 0.587 * refPx[p + 1] + 0.114 * refPx[p + 2];
+      }
+
+      for (let y = 2; y < mh - 2; y++) {
+        const row = y * mw;
+        for (let x = 2; x < mw - 2; x++) {
+          const idx = row + x;
+          if (px[idx * 4 + 3] > 0) continue;
+
+          let nearObj = false;
+          for (let dy = -2; dy <= 2 && !nearObj; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              if (!dx && !dy) continue;
+              if (px[((y + dy) * mw + (x + dx)) * 4 + 3] > 180) {
+                nearObj = true;
+                break;
+              }
+            }
+          }
+          if (!nearObj) continue;
+
+          const baseL = luma[idx];
+          let matchedStrand = false;
+
+          for (let aIdx = 0; aIdx < hairCfg.angles.length; aIdx++) {
+            const rad = (hairCfg.angles[aIdx] * Math.PI) / 180;
+            const cosA = Math.cos(rad);
+            const sinA = Math.sin(rad);
+            let hits = 0;
+
+            for (let r = hairCfg.step; r <= hairCfg.reach; r += hairCfg.step) {
+              const sx = Math.round(x + cosA * r);
+              const sy = Math.round(y + sinA * r);
+              if (sx < 1 || sx >= mw - 1 || sy < 1 || sy >= mh - 1) break;
+              const sIdx = sy * mw + sx;
+              if (Math.abs(luma[sIdx] - baseL) >= hairCfg.contrastMin || px[sIdx * 4 + 3] > 160) {
+                hits++;
+              }
+            }
+
+            if (hits >= 2) {
+              matchedStrand = true;
+              break;
+            }
+          }
+
+          if (matchedStrand) {
+            px[idx * 4 + 3] = hairCfg.strandAlpha;
           }
         }
       }
@@ -429,7 +534,6 @@ document.addEventListener("DOMContentLoaded", function() {
     edgeLayer.height = h;
     const edgeCtx = edgeLayer.getContext("2d");
 
-    // Dasar gelap kontras agar garis mudah dibaca di latar terang/gelap
     edgeCtx.drawImage(cleanMask, -thickness, 0, w, h);
     edgeCtx.drawImage(cleanMask, thickness, 0, w, h);
     edgeCtx.drawImage(cleanMask, 0, -thickness, w, h);
@@ -440,7 +544,6 @@ document.addEventListener("DOMContentLoaded", function() {
     edgeCtx.fillStyle = "rgba(10, 15, 28, 0.9)";
     edgeCtx.fillRect(0, 0, w, h);
 
-    // Lapisan garis terang di atas dasar gelap
     const topEdge = document.createElement("canvas");
     topEdge.width = w;
     topEdge.height = h;
@@ -463,6 +566,7 @@ document.addEventListener("DOMContentLoaded", function() {
     cachedMaskW = w;
     cachedMaskH = h;
   }
+
   function drawOutline() {
     if (!currentMaskImage) return;
 
@@ -812,7 +916,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } catch (err) {
       setBusy(false);
       console.error("MediaPipe Error:", err);
-      setStatus("Gagal AI (v46): " + (err?.message || String(err)), true);
+      setStatus("Gagal AI (v47): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
