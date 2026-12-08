@@ -557,7 +557,7 @@ document.addEventListener("DOMContentLoaded", function() {
       const { FilesetResolver, ImageSegmenter } = await import(cdnBase + "/vision_bundle.mjs");
       const vision = await FilesetResolver.forVisionTasks(cdnBase + "/wasm");
       const mParts = [
-        "https://storage.googleapis.com",
+        "storage.googleapis.com",
         "mediapipe-models",
         "image_segmenter",
         "selfie_segmenter",
@@ -617,7 +617,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } catch (err) {
       setBusy(false);
       console.error("MediaPipe Error:", err);
-      setStatus("Gagal AI (v41): " + (err?.message || String(err)), true);
+      setStatus("Gagal AI (v42): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
