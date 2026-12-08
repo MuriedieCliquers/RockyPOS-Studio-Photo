@@ -1,4 +1,3 @@
-const $ = (id) => document.getElementById(id);
   const MAX_SIDE = 2048;
   const $ = (id) => document.getElementById(id);
 
