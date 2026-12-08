@@ -343,6 +343,62 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     }
 
+    // Lapis 4 (Offscreen): Analisa paduan warna objek & garis batas tipis dengan efek kontras-saturasi
+    if (typeof canvas !== "undefined" && canvas.width > 0 && canvas.height > 0) {
+      const refC = document.createElement("canvas");
+      refC.width = mw;
+      refC.height = mh;
+      const refCtx = refC.getContext("2d", { willReadFrequently: true });
+      refCtx.imageSmoothingEnabled = true;
+      refCtx.filter = "contrast(1.25) saturate(1.15)";
+      refCtx.drawImage(canvas, 0, 0, mw, mh);
+      const refPx = refCtx.getImageData(0, 0, mw, mh).data;
+
+      let objR = 0, objG = 0, objB = 0, objCount = 0;
+      for (let i = 0; i < total; i++) {
+        if (px[i * 4 + 3] > 200) {
+          const p = i * 4;
+          objR += refPx[p];
+          objG += refPx[p + 1];
+          objB += refPx[p + 2];
+          objCount++;
+        }
+      }
+
+      if (objCount > 20) {
+        objR /= objCount;
+        objG /= objCount;
+        objB /= objCount;
+
+        for (let y = 1; y < mh - 1; y++) {
+          const row = y * mw;
+          for (let x = 1; x < mw - 1; x++) {
+            const idx = row + x;
+            if (px[idx * 4 + 3] > 0) continue;
+
+            const hasNeighborObj =
+              px[(idx - 1) * 4 + 3] > 180 ||
+              px[(idx + 1) * 4 + 3] > 180 ||
+              px[(idx - mw) * 4 + 3] > 180 ||
+              px[(idx + mw) * 4 + 3] > 180;
+
+            if (!hasNeighborObj) continue;
+
+            const p = idx * 4;
+            const distToObj =
+              Math.abs(refPx[p] - objR) +
+              Math.abs(refPx[p + 1] - objG) +
+              Math.abs(refPx[p + 2] - objB);
+
+            // Jika sangat selaras dengan paduan warna objek pada batas tipis, tarik masuk halus
+            if (distToObj < 72) {
+              px[idx * 4 + 3] = 210;
+            }
+          }
+        }
+      }
+    }
+
     workCtx.putImageData(imgData, 0, 0);
 
     const outMask = document.createElement("canvas");
@@ -756,7 +812,7 @@ document.addEventListener("DOMContentLoaded", function() {
     } catch (err) {
       setBusy(false);
       console.error("MediaPipe Error:", err);
-      setStatus("Gagal AI (v45): " + (err?.message || String(err)), true);
+      setStatus("Gagal AI (v46): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
