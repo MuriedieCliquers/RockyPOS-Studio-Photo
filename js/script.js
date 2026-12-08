@@ -1,3 +1,15 @@
+
+window.addEventListener("error", function(e) {
+  alert("Error JS: " + e.message + " (baris " + e.lineno + ")");
+});
+document.addEventListener("DOMContentLoaded", function() {
+  const btn = document.getElementById("addImageBtn");
+  const inp = document.getElementById("uploadInput");
+  if (btn && inp) {
+    btn.onclick = function() { inp.click(); };
+  }
+});
+
   const MAX_SIDE = 2048;
   const $ = (id) => document.getElementById(id);
 
