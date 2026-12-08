@@ -549,110 +549,67 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   }
 
+  async function runMediaPipeSegment() {
+    if (!window._mpSegmenter) {
+      setBusy(true, "Memuat mesin AI ringan...");
+      const mpUrl = "https://jsdelivr.net";
+      const { FilesetResolver, ImageSegmenter } = await import(mpUrl);
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://jsdelivr.net"
+      );
+      window._mpSegmenter = await ImageSegmenter.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://googleapis.com",
+          delegate: "GPU"
+        },
+        runningMode: "IMAGE",
+        outputCategoryMask: false,
+        outputConfidenceMasks: true
+      });
+    }
+
+    setBusy(true, "AI sedang memisahkan objek...");
+    const result = window._mpSegmenter.segment(canvas);
+    const confMask = result.confidenceMasks[0];
+    const maskFloats = confMask.getAsFloat32Array();
+    const w = canvas.width;
+    const h = canvas.height;
+    const mCanvas = document.createElement("canvas");
+    mCanvas.width = w;
+    mCanvas.height = h;
+    const mCtx = mCanvas.getContext("2d");
+    const mImg = mCtx.createImageData(w, h);
+
+    for (let i = 0; i < maskFloats.length; i++) {
+      const val = maskFloats[i] > 0.45 ? 255 : 0;
+      const idx = i * 4;
+      mImg.data[idx] = val;
+      mImg.data[idx + 1] = val;
+      mImg.data[idx + 2] = val;
+      mImg.data[idx + 3] = val;
+    }
+    mCtx.putImageData(mImg, 0, 0);
+    if (confMask.close) confMask.close();
+    if (result.close) result.close();
+    return await loadBlob(await new Promise(r => mCanvas.toBlob(r, "image/png")));
+  }
+
   async function requestSamMask() {
     if (!baseImage || isBusy || !samPoints.length) return;
-
     stopAnim();
     clearMaskCache();
     currentMaskImage = null;
-    setBusy(true, "SAM sedang mengenali objek...");
 
     try {
-      if (!window._samCtx) {
-        setBusy(true, "Memuat model AI Select Object (pertama kali)...");
-        const tfUrl = "https://cdn" + ".jsdelivr.net/npm/@huggingface/transformers@3.4.1/+esm";
-        const { SamModel, AutoProcessor, RawImage, Tensor } = await import(tfUrl);
-        const model = await SamModel.from_pretrained("Xenova/slimsam-77-uniform", { dtype: "q8" });
-        const processor = await AutoProcessor.from_pretrained("Xenova/slimsam-77-uniform");
-        window._samCtx = { model, processor, RawImage, Tensor };
-      }
-      const { model, processor, RawImage, Tensor } = window._samCtx;
-      const maxAiSide = 512;
-      const aiScale = Math.min(1, maxAiSide / Math.max(canvas.width, canvas.height));
-      const aiW = Math.max(1, Math.round(canvas.width * aiScale));
-      const aiH = Math.max(1, Math.round(canvas.height * aiScale));
-      const aiCanvas = document.createElement("canvas");
-      aiCanvas.width = aiW;
-      aiCanvas.height = aiH;
-      aiCanvas.getContext("2d").drawImage(canvas, 0, 0, aiW, aiH);
-      const imgDataUrl = aiCanvas.toDataURL("image/jpeg", 0.9);
-      if (window._samLastUrl !== imgDataUrl) {
-        setBusy(true, "Menganalisis objek foto...");
-        const rawImg = await RawImage.read(imgDataUrl);
-        window._samInputs = await processor(rawImg);
-        window._samEmbeddings = await model.get_image_embeddings(window._samInputs);
-        window._samLastUrl = imgDataUrl;
-      }
-      const origSize = window._samInputs.original_sizes[0];
-      const reshapedSize = window._samInputs.reshaped_input_sizes[0];
-      const scaleX = reshapedSize[1] / canvas.width;
-      const scaleY = reshapedSize[0] / canvas.height;
-      const pts = samPoints.map(p => [p.x * scaleX, p.y * scaleY]);
-      const lbls = samPoints.map(p => (p.label === "negative" || p.label === 0) ? 0n : 1n);
-      const inputPoints = new Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]);
-      const inputLabels = new Tensor("int64", new BigInt64Array(lbls), [1, 1, lbls.length]);
-      const outputs = await model({ ...window._samEmbeddings, input_points: inputPoints, input_labels: inputLabels });
-      const masks = await processor.post_process_masks(outputs.pred_masks, window._samInputs.original_sizes, window._samInputs.reshaped_input_sizes);
-      const scores = outputs.iou_scores.data;
-      let bestIdx = 0;
-      for (let i = 1; i < scores.length; i++) if (scores[i] > scores[bestIdx]) bestIdx = i;
-      const maskTensor = Array.isArray(masks) ? masks[0] : masks;
-      const w = origSize[1];
-      const h = origSize[0];
-      const pixelCount = w * h;
-      const maskData = maskTensor.data;
-      const offset = bestIdx * pixelCount;
-      const mCanvas = document.createElement("canvas");
-      mCanvas.width = w;
-      mCanvas.height = h;
-      const mCtx = mCanvas.getContext("2d");
-      const mImg = mCtx.createImageData(w, h);
-      for (let i = 0; i < pixelCount; i++) {
-        const v = maskData[offset + i] > 0 ? 255 : 0;
-        const idx = i * 4;
-        mImg.data[idx] = v; mImg.data[idx + 1] = v; mImg.data[idx + 2] = v; mImg.data[idx + 3] = v;
-      }
-      mCtx.putImageData(mImg, 0, 0);
-      currentMaskImage = await loadBlob(await new Promise(r => mCanvas.toBlob(r, "image/png")));
+      currentMaskImage = await runMediaPipeSegment();
       setBusy(false);
       drawOutline();
       setEnabled(Boolean(baseImage));
     } catch (err) {
-      console.warn("SAM WASM limit di perangkat ini, beralih ke deteksi objek ringan:", err);
-      try {
-        setBusy(true, "Beralih ke mode deteksi objek hemat memori...");
-        const bgUrl = "https://cdn" + ".jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
-        const mod = await import(bgUrl);
-        const removeBg = mod.default || mod.removeBackground;
-        const maxAi = 512;
-        const sc = Math.min(1, maxAi / Math.max(canvas.width, canvas.height));
-        const sCan = document.createElement("canvas");
-        sCan.width = Math.max(1, Math.round(canvas.width * sc));
-        sCan.height = Math.max(1, Math.round(canvas.height * sc));
-        sCan.getContext("2d").drawImage(canvas, 0, 0, sCan.width, sCan.height);
-        const inBlob = await new Promise(r => sCan.toBlob(r, "image/png"));
-        const resBlob = await removeBg(inBlob, { model: "isnet_quint8" });
-        const cutImg = await loadBlob(new Blob([resBlob], { type: "image/png" }));
-        const mCan = document.createElement("canvas");
-        mCan.width = canvas.width;
-        mCan.height = canvas.height;
-        const mCtx = mCan.getContext("2d");
-        mCtx.drawImage(cutImg, 0, 0, canvas.width, canvas.height);
-        const id = mCtx.getImageData(0, 0, canvas.width, canvas.height);
-        for (let i = 0; i < id.data.length; i += 4) {
-          const a = id.data[i + 3];
-          id.data[i] = a; id.data[i + 1] = a; id.data[i + 2] = a; id.data[i + 3] = a;
-        }
-        mCtx.putImageData(id, 0, 0);
-        currentMaskImage = await loadBlob(await new Promise(r => mCan.toBlob(r, "image/png")));
-        setBusy(false);
-        drawOutline();
-        setEnabled(Boolean(baseImage));
-      } catch (fbErr) {
-        setBusy(false);
-        setStatus("Gagal mendeteksi objek: " + (fbErr?.message || String(fbErr)), true);
-        setEnabled(Boolean(baseImage));
-      }
+      setBusy(false);
+      console.error("AI Segment Error:", err);
+      setStatus("Gagal memproses AI: " + (err?.message || String(err)), true);
+      setEnabled(Boolean(baseImage));
     }
   }
 
@@ -956,10 +913,15 @@ document.addEventListener("DOMContentLoaded", function() {
         oCtx.drawImage(currentMaskImage, 0, 0, canvas.width, canvas.height);
         outBlob = await new Promise(r => outC.toBlob(r, "image/png"));
       } else {
-        const bgUrl = "https://cdn" + ".jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
-        const mod = await import(bgUrl);
-        const removeBg = mod.default || mod.removeBackground;
-        outBlob = await removeBg(await toBlob(canvas, "image/png", 1), { model: "isnet_quint8" });
+        const maskImg = await runMediaPipeSegment();
+        const outC = document.createElement("canvas");
+        outC.width = canvas.width;
+        outC.height = canvas.height;
+        const oCtx = outC.getContext("2d");
+        oCtx.drawImage(canvas, 0, 0);
+        oCtx.globalCompositeOperation = "destination-in";
+        oCtx.drawImage(maskImg, 0, 0, canvas.width, canvas.height);
+        outBlob = await new Promise(r => outC.toBlob(r, "image/png"));
       }
       baseImage = await loadBlob(new Blob([outBlob], { type: "image/png" }));
       pristineRotationDeg = rotationDeg;
