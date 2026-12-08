@@ -1,4 +1,3 @@
-(() => {
   const MAX_SIDE = 2048;
   const $ = (id) => document.getElementById(id);
 
@@ -138,22 +137,7 @@
     cachedMaskH = 0;
   };
 
-  const clearSelection = () => {
-    stopAnim();
-    clearMaskCache();
-    currentMaskImage = null;
-    isDrawingGuide = false;
-    hasGuideStroke = false;
-    activeStrokePoints = [];
-
-    guideCanvas.width = maskCanvas.width;
-    guideCanvas.height = maskCanvas.height;
-    guideCtx.clearRect(0, 0, guideCanvas.width, guideCanvas.height);
-    maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-
-    clearMaskBtn.disabled = true;
-    applyEraseBtn.disabled = true;
-  };
+  
 
   const closeDrawers = () => {
     document.querySelectorAll(".floating-drawer").forEach((d) => d.classList.add("hidden"));
@@ -411,7 +395,7 @@
     isDrawingGuide = false;
     hasGuideStroke = false;
     activeStrokePoints = [];
-    ...
+
   // =========================================================================
   // Preset & Seleksi AI
   // =========================================================================
@@ -530,23 +514,45 @@
     setBusy(true, "SAM sedang mengenali objek...");
 
     try {
-      const formData = new FormData();
-      formData.append("file", await toBlob(canvas, "image/png", 1), "photo.png");
-      formData.append("points", JSON.stringify(samPoints));
-      formData.append("width", String(canvas.width));
-      formData.append("height", String(canvas.height));
-
-      const res = await fetch("/api/sam-select", { method: "POST", body: formData });
-      if (!res.ok) {
-        let msg = `HTTP ${res.status}`;
-        try {
-          const json = await res.json();
-          if (json.error) msg = json.error;
-        } catch (_) {}
-        throw new Error(msg);
+      if (!window._samCtx) {
+        setBusy(true, "Memuat model AI Select Object (pertama kali)...");
+        const tfUrl = "https://cdn" + ".jsdelivr.net/npm/@huggingface/transformers@3.4.1/+esm";
+        const { SamModel, AutoProcessor, RawImage, Tensor } = await import(tfUrl);
+        const model = await SamModel.from_pretrained("Xenova/slimsam-77-uniform", { dtype: "fp16" });
+        const processor = await AutoProcessor.from_pretrained("Xenova/slimsam-77-uniform");
+        window._samCtx = { model, processor, RawImage, Tensor };
       }
-
-      currentMaskImage = await loadBlob(new Blob([await res.blob()], { type: "image/png" }));
+      const { model, processor, RawImage, Tensor } = window._samCtx;
+      const imgDataUrl = canvas.toDataURL("image/png");
+      if (window._samLastUrl !== imgDataUrl) {
+        setBusy(true, "Menganalisis objek foto...");
+        const rawImg = await RawImage.read(imgDataUrl);
+        window._samInputs = await processor(rawImg);
+        window._samEmbeddings = await model.get_image_embeddings(window._samInputs);
+        window._samLastUrl = imgDataUrl;
+      }
+      const pts = samPoints.map(p => [p.x, p.y]);
+      const lbls = samPoints.map(p => BigInt(p.label !== undefined ? p.label : 1));
+      const inputPoints = new Tensor("float32", pts.flat(), [1, 1, pts.length, 2]);
+      const inputLabels = new Tensor("int64", lbls, [1, 1, lbls.length]);
+      const outputs = await model({ ...window._samEmbeddings, input_points: inputPoints, input_labels: inputLabels });
+      const masks = await processor.post_process_masks(outputs.pred_masks, window._samInputs.original_sizes, window._samInputs.reshaped_input_sizes);
+      const scores = outputs.iou_scores.data;
+      let bestIdx = 0;
+      for (let i = 1; i < scores.length; i++) if (scores[i] > scores[bestIdx]) bestIdx = i;
+      const maskData = masks[0][0][bestIdx].data;
+      const mCanvas = document.createElement("canvas");
+      mCanvas.width = canvas.width;
+      mCanvas.height = canvas.height;
+      const mCtx = mCanvas.getContext("2d");
+      const mImg = mCtx.createImageData(canvas.width, canvas.height);
+      for (let i = 0; i < maskData.length; i++) {
+        const v = maskData[i] ? 255 : 0;
+        const idx = i * 4;
+        mImg.data[idx] = v; mImg.data[idx + 1] = v; mImg.data[idx + 2] = v; mImg.data[idx + 3] = v;
+      }
+      mCtx.putImageData(mImg, 0, 0);
+      currentMaskImage = await loadBlob(await new Promise(r => mCanvas.toBlob(r, "image/png")));
       setBusy(false);
       drawOutline();
       setEnabled(Boolean(baseImage));
@@ -818,29 +824,22 @@
     );
 
     try {
-      const formData = new FormData();
-      formData.append("file", await toBlob(canvas, "image/png", 1), "photo.png");
-
-      let endpoint = "/api/remove-background";
-      if (brushStrokes) {
-        endpoint = "/api/refine-background";
-        formData.append("keep_mask", await toBlob(keepCanvas, "image/png", 1, "#000000"), "keep.png");
-        formData.append("remove_mask", await toBlob(removeCanvas, "image/png", 1, "#000000"), "remove.png");
+      let outBlob;
+      if (currentMaskImage) {
+        const outC = document.createElement("canvas");
+        outC.width = canvas.width;
+        outC.height = canvas.height;
+        const oCtx = outC.getContext("2d");
+        oCtx.drawImage(canvas, 0, 0);
+        oCtx.globalCompositeOperation = "destination-in";
+        oCtx.drawImage(currentMaskImage, 0, 0, canvas.width, canvas.height);
+        outBlob = await new Promise(r => outC.toBlob(r, "image/png"));
       } else {
-        formData.append("mask", await toBlob(currentMaskImage, "image/png", 1, "#000000"), "mask.png");
+        const bgUrl = "https://cdn" + ".jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
+        const mod = await import(bgUrl);
+        const removeBg = mod.default || mod.removeBackground;
+        outBlob = await removeBg(await toBlob(canvas, "image/png", 1));
       }
-
-      const res = await fetch(endpoint, { method: "POST", body: formData });
-      if (!res.ok) {
-        let msg = `HTTP ${res.status}`;
-        try {
-          const json = await res.json();
-          if (json.error) msg = json.error;
-        } catch (_) {}
-        throw new Error(msg);
-      }
-
-      const outBlob = await res.blob();
       baseImage = await loadBlob(new Blob([outBlob], { type: "image/png" }));
       pristineRotationDeg = rotationDeg;
       pristineMirrored = isMirrored;
@@ -936,4 +935,4 @@
   updateLabels();
   pathWidthVal.textContent = `${pathWidthInput.value} px`;
   setEnabled(false);
-})();
+};
