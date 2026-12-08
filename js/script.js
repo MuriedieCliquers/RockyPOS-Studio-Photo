@@ -551,16 +551,15 @@ document.addEventListener("DOMContentLoaded", function() {
 
   async function runMediaPipeSegment() {
     if (!window._mpSegmenter) {
-      setBusy(true, "Memuat mesin AI ringan...");
-      const mpUrl = "https://jsdelivr.net";
-      const { FilesetResolver, ImageSegmenter } = await import(mpUrl);
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://jsdelivr.net"
-      );
+      setBusy(true, "Memuat mesin AI ringan (250KB)...");
+      const cdnBase = "https://cdn." + "jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+      const { FilesetResolver, ImageSegmenter } = await import(cdnBase + "/vision_bundle.mjs");
+      const vision = await FilesetResolver.forVisionTasks(cdnBase + "/wasm");
+      const modelUrl = "https://storage." + "https://googleapis.com";
       window._mpSegmenter = await ImageSegmenter.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: "https://googleapis.com",
-          delegate: "GPU"
+          modelAssetPath: modelUrl,
+          delegate: "CPU"
         },
         runningMode: "IMAGE",
         outputCategoryMask: false,
@@ -607,8 +606,8 @@ document.addEventListener("DOMContentLoaded", function() {
       setEnabled(Boolean(baseImage));
     } catch (err) {
       setBusy(false);
-      console.error("AI Segment Error:", err);
-      setStatus("Gagal memproses AI: " + (err?.message || String(err)), true);
+      console.error("MediaPipe Error:", err);
+      setStatus("Gagal AI (v39): " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
