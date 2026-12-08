@@ -573,14 +573,19 @@ document.addEventListener("DOMContentLoaded", function() {
       const scores = outputs.iou_scores.data;
       let bestIdx = 0;
       for (let i = 1; i < scores.length; i++) if (scores[i] > scores[bestIdx]) bestIdx = i;
-      const maskData = masks[0][0][bestIdx].data;
+      const maskTensor = Array.isArray(masks) ? masks[0] : masks;
+      const w = canvas.width;
+      const h = canvas.height;
+      const pixelCount = w * h;
+      const maskData = maskTensor.data;
+      const offset = bestIdx * pixelCount;
       const mCanvas = document.createElement("canvas");
-      mCanvas.width = canvas.width;
-      mCanvas.height = canvas.height;
+      mCanvas.width = w;
+      mCanvas.height = h;
       const mCtx = mCanvas.getContext("2d");
-      const mImg = mCtx.createImageData(canvas.width, canvas.height);
-      for (let i = 0; i < maskData.length; i++) {
-        const v = maskData[i] ? 255 : 0;
+      const mImg = mCtx.createImageData(w, h);
+      for (let i = 0; i < pixelCount; i++) {
+        const v = maskData[offset + i] > 0 ? 255 : 0;
         const idx = i * 4;
         mImg.data[idx] = v; mImg.data[idx + 1] = v; mImg.data[idx + 2] = v; mImg.data[idx + 3] = v;
       }
@@ -591,7 +596,7 @@ document.addEventListener("DOMContentLoaded", function() {
       setEnabled(Boolean(baseImage));
     } catch (err) {
       setBusy(false);
-      setStatus(err.message || "Gagal memilih objek dengan SAM.", true);
+      console.error("SAM Error:", err); setStatus("SAM Error: " + (err?.message || String(err)), true);
       setEnabled(Boolean(baseImage));
     }
   }
