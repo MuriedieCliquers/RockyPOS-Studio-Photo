@@ -1,137 +1,11 @@
 document.addEventListener("DOMContentLoaded", () => {
-  // =========================================================
-  // 1. HACK: CORE PANTAU MENJADI TITIK SAM
-  // =========================================================
-  // Tunggu sampai script.js selesai inisialisasi
-  setTimeout(() => {
-    if (window.requestGuidedMask) {
-      // Kita timpa fungsi aslinya!
-      window.requestGuidedMask = async function() {
-        const guideCanvas = document.getElementById("maskCanvas"); // coretan ada di maskCanvas
-        const ctx = guideCanvas.getContext("2d");
-        const imgData = ctx.getImageData(0, 0, guideCanvas.width, guideCanvas.height).data;
-        
-        const points = [];
-        const step = 25; 
-        
-        // Cari titik-titik merah dari coretan
-        for (let y = 0; y < guideCanvas.height; y += step) {
-          for (let x = 0; x < guideCanvas.width; x += step) {
-            const i = (y * guideCanvas.width + x) * 4;
-            // Deteksi warna merah (R: 255, G: 59, B: 92)
-            if (imgData[i] > 200 && imgData[i+1] < 100 && imgData[i+2] < 120) {
-              points.push({ x: x, y: y });
-            }
-          }
-        }
-
-        if (points.length === 0) {
-          setStatus("Coretan tidak terdeteksi. Coba coret lebih tebal.", true, 2000);
-          return;
-        }
-
-        // Ambil sampel maksimal 3 titik yang jaraknya berjauhan
-        const selectedPoints = [];
-        const minDist = 50;
-        for (const p of points) {
-          if (selectedPoints.every(sp => Math.hypot(sp.x - p.x, sp.y - p.y) > minDist)) {
-            selectedPoints.push(p);
-            if (selectedPoints.length >= 3) break;
-          }
-        }
-
-        setStatus("Menghitung outline dari coretan...", true);
-
-        // Bersihkan coretan lama
-        ctx.clearRect(0, 0, guideCanvas.width, guideCanvas.height);
-
-        // Pindah ke mode SAM agar titik bisa diproses
-        const samModeBtn = document.getElementById("samModeBtn");
-        if (samModeBtn) samModeBtn.click();
-
-        // Suntikkan titik-titik ke dalam array samPoints (trik memanipulasi UI)
-        // Karena kita tidak bisa akses samPoints langsung, kita simulasikan klik pada canvas
-        setTimeout(() => {
-          const rect = guideCanvas.getBoundingClientRect();
-          const scaleX = guideCanvas.width / rect.width;
-          const scaleY = guideCanvas.height / rect.height;
-
-          selectedPoints.forEach(p => {
-            const clientX = rect.left + (p.x / scaleX);
-            const clientY = rect.top + (p.y / scaleY);
-            
-            // Simulasi klik pada canvas (akan memicu pointerdown di script.js)
-            const downEvt = new MouseEvent("pointerdown", {
-              clientX: clientX,
-              clientY: clientY,
-              bubbles: true,
-              cancelable: true,
-              view: window
-            });
-            guideCanvas.dispatchEvent(downEvt);
-          });
-        }, 300);
-      };
-      console.log("✅ Fungsi requestGuidedMask berhasil dibajak!");
-    } else {
-      console.warn("❌ Gagal membajak: window.requestGuidedMask tidak ditemukan.");
-    }
-  }, 500); // Jeda 0.5 detik agar script.js siap
-
-  // =========================================================
-  // 2. TOMBOL UNDO & PREVIEW (Samping Reset)
-  // =========================================================
-  const topBar = document.querySelector(".top-bar");
-  const resetBtn = document.getElementById("resetBtn");
-  const downloadBtn = document.getElementById("downloadBtn");
   
-  if (topBar && resetBtn && !document.getElementById("btnUndoInjected")) {
-    const btnGroup = document.createElement("div");
-    btnGroup.style.display = "flex";
-    btnGroup.style.gap = "8px";
-    
-    const previewBtn = document.createElement("button");
-    previewBtn.id = "btnPreviewInjected";
-    previewBtn.className = "btn-mini";
-    previewBtn.innerHTML = "👁️ Asli";
-    previewBtn.disabled = true;
-    
-    const undoBtn = document.createElement("button");
-    undoBtn.id = "btnUndoInjected";
-    undoBtn.className = "btn-mini";
-    undoBtn.innerHTML = "↶ Undo";
-    undoBtn.disabled = true;
-    undoBtn.style.color = "#22c55e";
-    undoBtn.style.borderColor = "rgba(34, 197, 94, 0.35)";
-
-    btnGroup.appendChild(previewBtn);
-    btnGroup.appendChild(undoBtn);
-    resetBtn.parentNode.insertBefore(btnGroup, resetBtn);
-    
-    // Logika Undo (Bertahap)
-    undoBtn.addEventListener("click", () => {
-      const clearMaskBtn = document.getElementById("clearMaskBtn");
-      if (clearMaskBtn && !clearMaskBtn.disabled) {
-        clearMaskBtn.click(); // Hapus seleksi AI
-      } else if (resetBtn && !resetBtn.disabled) {
-        resetBtn.click(); // Reset ke foto asli
-      }
-    });
-
-    setInterval(() => {
-      if (downloadBtn) {
-        const active = !downloadBtn.disabled;
-        undoBtn.disabled = !active;
-        previewBtn.disabled = !active;
-      }
-    }, 500);
-  }
-
   // =========================================================
-  // 3. FITUR AUTO-ROTATE (EXIF)
+  // 1. FUNGSI DASAR (Auto Rotate)
   // =========================================================
   const uploadInput = document.getElementById("uploadInput");
   const canvas = document.getElementById("photoCanvas");
+  
   if (uploadInput) {
     uploadInput.addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -149,67 +23,197 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =========================================================
-  // 4. TOMBOL AUTO BG DI DRAWER
+  // 2. INJEKSI TOMBOL "FX" KE DOCK BAWAH & DRAWER BARU
   // =========================================================
-  const eraseActions = document.querySelector("#eraseDrawer .erase-actions");
-  const applyBtn = document.getElementById("applyEraseBtn");
-  
-  if (eraseActions && applyBtn && !document.getElementById("autoBgInjected")) {
-    const autoBtn = document.createElement("button");
-    autoBtn.id = "autoBgInjected";
-    autoBtn.type = "button";
-    autoBtn.className = "btn-apply-erase";
-    autoBtn.style.cssText = "background: linear-gradient(135deg, #22d3ee, #10b981); margin-bottom: 8px; font-weight: 800; width: 100%;";
-    autoBtn.innerHTML = "🪄 Auto Hapus Background";
+  const bottomDock = document.querySelector(".bottom-dock");
+  const studioWrapper = document.querySelector(".studio-wrapper");
+
+  if (bottomDock && studioWrapper && !document.getElementById("fxDrawerInjected")) {
     
-    eraseActions.parentNode.insertBefore(autoBtn, eraseActions);
+    // A. Buat Drawer Baru (Panel FX)
+    const fxDrawer = document.createElement("section");
+    fxDrawer.id = "fxDrawerInjected";
+    fxDrawer.className = "floating-drawer glass-panel hidden";
+    fxDrawer.innerHTML = `
+      <div class="drawer-header">
+        <span>🎨 Quick FX (Efek Instan)</span>
+        <button type="button" class="btn-close-drawer" id="closeFxDrawer">✕</button>
+      </div>
+      <div class="drawer-grid">
+        <button type="button" class="btn-preset" id="fxPolaroid">🖼️ Polaroid</button>
+        <button type="button" class="btn-preset" id="fxCyberpunk">🌆 Cyberpunk</button>
+        <button type="button" class="btn-preset" id="fxCinema">🎬 Cinema</button>
+        <button type="button" class="btn-preset" id="fxBokeh">🌫️ Bokeh</button>
+      </div>
+    `;
+    studioWrapper.appendChild(fxDrawer);
+
+    // B. Buat Tombol "FX" di Bottom Dock
+    const dockBtnFX = document.createElement("button");
+    dockBtnFX.type = "button";
+    dockBtnFX.id = "menuFxBtn";
+    dockBtnFX.className = "dock-btn highlight-gold";
+    dockBtnFX.innerHTML = `<span class="ico">🎨</span><span class="lbl">FX</span>`;
     
-    autoBtn.addEventListener("click", () => {
-      if (applyBtn.disabled) return;
-      autoBtn.disabled = true;
-      autoBtn.innerHTML = "⏳ Mencari Objek...";
-      applyBtn.click();
-      setTimeout(() => {
-        autoBtn.disabled = false;
-        autoBtn.innerHTML = "🪄 Auto Hapus Background";
-      }, 5000);
+    // Sisipkan sebelum tombol "Manual" atau di tengah
+    const manualBtn = document.getElementById("menuManualBtn");
+    if (manualBtn) {
+      bottomDock.insertBefore(dockBtnFX, manualBtn);
+    } else {
+      bottomDock.appendChild(dockBtnFX);
+    }
+
+    // C. Logika Buka/Tutup Drawer
+    const closeDrawers = () => {
+      document.querySelectorAll(".floating-drawer").forEach(d => d.classList.add("hidden"));
+      document.querySelectorAll("[data-drawer]").forEach(b => b.classList.remove("active-tab"));
+      dockBtnFX.classList.remove("active-tab");
+    };
+
+    dockBtnFX.addEventListener("click", () => {
+      const isHidden = fxDrawer.classList.contains("hidden");
+      closeDrawers(); // Tutup menu lain dulu
+      if (isHidden) {
+        fxDrawer.classList.remove("hidden");
+        dockBtnFX.classList.add("active-tab");
+      }
     });
+
+    document.getElementById("closeFxDrawer").addEventListener("click", closeDrawers);
+
+    // =========================================================
+    // 3. LOGIKA EFEK FX (Preview & Download)
+    // =========================================================
+    
+    // Fungsi untuk menampilkan preview hasil FX
+  // Fungsi untuk menampilkan preview hasil FX
+  function showPreview(img) {
+    let overlayCanvas = document.getElementById("fxPreviewCanvas");
+    if (!overlayCanvas) {
+      overlayCanvas = document.createElement("canvas");
+      overlayCanvas.id = "fxPreviewCanvas";
+      overlayCanvas.style.cssText = "position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 90; border-radius: 10px;";
+      document.querySelector(".canvas-stack").appendChild(overlayCanvas);
+    }
+    overlayCanvas.width = canvas.width;
+    overlayCanvas.height = canvas.height;
+    overlayCanvas.getContext("2d").drawImage(img, 0, 0);
+    overlayCanvas.style.display = "block";
+  
+    canvas.style.opacity = "0"; // Sembunyikan canvas asli
+
+    // Tutup Drawer FX agar user bisa melihat fotonya
+    const fxDrawer = document.getElementById("fxDrawerInjected");
+    const dockBtnFX = document.getElementById("menuFxBtn");
+    if (fxDrawer) fxDrawer.classList.add("hidden");
+    if (dockBtnFX) dockBtnFX.classList.remove("active-tab");
+
+    // Tampilkan tombol Unduh & Batal di pojok kanan bawah (tidak menutupi wajah)
+    let actionWrap = document.getElementById("fxActionWrap");
+    if (!actionWrap) {
+      actionWrap = document.createElement("div");
+      actionWrap.id = "fxActionWrap";
+      actionWrap.style.cssText = "position: absolute; bottom: 100px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 100;";
+      
+      const btnDownload = document.createElement("button");
+      btnDownload.innerHTML = "💾<br>Unduh";
+      btnDownload.style.cssText = "background: #22c55e; color: white; border: none; width: 60px; height: 60px; border-radius: 50%; font-weight: bold; font-size: 11px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; justify-content: center;";
+      btnDownload.onclick = () => {
+        const link = document.createElement("a");
+        link.download = "RockyPOS-FX.png";
+        link.href = document.getElementById("fxPreviewCanvas").toDataURL("image/png");
+        link.click();
+      };
+ 
+      const btnCancel = document.createElement("button");
+      btnCancel.innerHTML = "✕<br>Batal";
+      btnCancel.style.cssText = "background: #ef4444; color: white; border: none; width: 60px; height: 60px; border-radius: 50%; font-weight: bold; font-size: 11px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; justify-content: center;";
+      btnCancel.onclick = () => {
+        document.getElementById("fxPreviewCanvas").style.display = "none";
+        canvas.style.opacity = "1";
+        actionWrap.style.display = "none";
+      };
+
+      actionWrap.appendChild(btnDownload);
+      actionWrap.appendChild(btnCancel);
+      document.querySelector(".canvas-stack").appendChild(actionWrap);
+    }
+    actionWrap.style.display = "flex";
   }
 
-  // =========================================================
-  // 5. BADGE STATUS AI
-  // =========================================================
-  const canvasStage = document.querySelector(".canvas-stage");
-  if (canvasStage && !document.getElementById("aiStatusInjected")) {
-    const badge = document.createElement("div");
-    badge.id = "aiStatusInjected";
-    badge.style.cssText = `
-      position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%);
-      background: rgba(10, 18, 36, 0.9); color: #facc15;
-      padding: 8px 16px; border-radius: 20px; font-size: 13px;
-      font-weight: bold; border: 1px solid #facc15;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 999;
-      display: none; align-items: center; gap: 8px;
-    `;
-    badge.innerHTML = `<span class="spinner" style="display:inline-block; animation: spin 1s linear infinite;">🔄</span> <span id="aiStatusText">Memproses...</span>`;
-    canvasStage.appendChild(badge);
+    const applyCanvasToPreview = (tempCanvas) => {
+      const img = new Image();
+      img.onload = () => showPreview(img);
+      img.src = tempCanvas.toDataURL("image/png");
+    };
 
-    const style = document.createElement('style');
-    style.innerHTML = `@keyframes spin { 100% { transform: rotate(360deg); } }`;
-    document.head.appendChild(style);
+    // A. Polaroid
+    document.getElementById("fxPolaroid").addEventListener("click", () => {
+      if (!canvas || !canvas.width) return;
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      tempCanvas.getContext("2d").drawImage(canvas, 0, 0);
 
-    const originalStatusText = document.getElementById("statusText");
-    if (originalStatusText) {
-      const observer = new MutationObserver(() => {
-        const txt = originalStatusText.innerText;
-        if (txt.includes("MagicTouch") || txt.includes("Mendeteksi") || txt.includes("Memproses") || txt.includes("Menghapus")) {
-          badge.style.display = "flex";
-          document.getElementById("aiStatusText").innerText = txt;
-        } else {
-          badge.style.display = "none";
-        }
-      });
-      observer.observe(originalStatusText, { childList: true, characterData: true, subtree: true });
-    }
+      const borderSize = Math.round(canvas.width * 0.05);
+      const bottomBorder = Math.round(canvas.width * 0.15);
+      const totalWidth = canvas.width + (borderSize * 2);
+      const totalHeight = canvas.height + borderSize + bottomBorder;
+
+      const frameCanvas = document.createElement("canvas");
+      frameCanvas.width = totalWidth;
+      frameCanvas.height = totalHeight;
+      const fCtx = frameCanvas.getContext("2d");
+
+      fCtx.fillStyle = "#ffffff";
+      fCtx.fillRect(0, 0, totalWidth, totalHeight);
+      fCtx.drawImage(tempCanvas, borderSize, borderSize);
+
+      applyCanvasToPreview(frameCanvas);
+    });
+
+    // B. Color Grading
+    const applyColorGrading = (type) => {
+      if (!canvas || !canvas.width) return;
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      const ctx = tempCanvas.getContext("2d");
+
+      ctx.drawImage(canvas, 0, 0);
+
+      if (type === "cyberpunk") {
+        ctx.globalCompositeOperation = "overlay";
+        ctx.fillStyle = "rgba(150, 0, 255, 0.35)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "rgba(0, 255, 255, 0.15)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else if (type === "cinema") {
+        ctx.globalCompositeOperation = "hard-light";
+        ctx.fillStyle = "rgba(255, 120, 0, 0.25)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "rgba(0, 150, 200, 0.2)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      applyCanvasToPreview(tempCanvas);
+    };
+
+    document.getElementById("fxCyberpunk").addEventListener("click", () => applyColorGrading("cyberpunk"));
+    document.getElementById("fxCinema").addEventListener("click", () => applyColorGrading("cinema"));
+
+    // C. Bokeh (Blur)
+    document.getElementById("fxBokeh").addEventListener("click", () => {
+      if (!canvas || !canvas.width) return;
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      const ctx = tempCanvas.getContext("2d");
+
+      ctx.filter = "blur(6px)";
+      ctx.drawImage(canvas, 0, 0);
+      ctx.filter = "none";
+
+      applyCanvasToPreview(tempCanvas);
+    });
   }
 });
