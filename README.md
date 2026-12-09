@@ -36,3 +36,36 @@ Jika ingin menjalankan proyek ini di komputer atau HP Anda (via Termux):
    ```bash
    git clone https://github.com/MuriedieCliquers/RockyPOS-Studio-Photo.git
    cd RockyPOS-Studio-Photo
+
+🚀 **Live Demo (GitHub Pages):** [https://muriediecliquers.github.io/RockyPOS-Studio-Photo/](https://muriediecliquers.github.io/RockyPOS-Studio-Photo/)
+🌐 **Live Demo (Netlify):** [https://rocky-patrick.netlify.app](https://rocky-patrick.netlify.app)
+
+
+
+---
+
+## 📱 Panduan Build ke APK (Untuk Developer)
+
+Aplikasi ini adalah *web app* murni yang bisa dibungkus menjadi APK Android menggunakan **Capacitor**. Ikuti langkah berikut:
+
+### Persyaratan
+- **Node.js** (v20+)
+- **Android Studio** (dengan Android SDK)
+
+### Langkah-langkah
+
+1. **Clone repositori ini:**
+   ```bash
+   git clone https://github.com/MuriedieCliquers/RockyPOS-Studio-Photo.git
+   cd RockyPOS-Studio-Photo
+
+npm init -y
+npm install @capacitor/core @capacitor/cli @capacitor/android
+
+npx cap init "RockyPOS Studio" "com.rockypos.studio" --web-dir="."
+
+npx cap add android
+
+npx cap sync
+
+npx cap open android
