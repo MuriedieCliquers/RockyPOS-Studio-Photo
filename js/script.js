@@ -1711,8 +1711,62 @@ document.addEventListener("DOMContentLoaded", function () {
 
   async function requestGuidedMask() {
     if (!baseImage || isBusy || !hasGuideStroke) return;
-    setStatus("Mode Coret Panduan butuh server cloud. Gunakan Pilih Objek AI atau Keep/Remove Brush.", true, 3000);
-    setEnabled(Boolean(baseImage));
+
+    setStatus("Mengubah coretan menjadi Titik AI...", true);
+  
+    // Ambil data piksel dari maskCanvas (tempat coretan merah berada)
+    const w = maskCanvas.width;
+    const h = maskCanvas.height;
+    const imgData = maskCtx.getImageData(0, 0, w, h).data;
+
+    const points = [];
+    const step = 25; // Resolusi pencarian titik
+  
+    // Cari warna merah (coretan user)
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const i = (y * w + x) * 4;
+        // Warna merah coretan: R tinggi, G rendah, B rendah
+        if (imgData[i] > 200 && imgData[i+1] < 100 && imgData[i+2] < 120) {
+          points.push({ x: x, y: y });
+        }
+      }
+    }
+
+    if (points.length === 0) {
+      setStatus("Coretan tidak terdeteksi. Coba coret lebih tebal.", true, 2000);
+      return;
+    }
+
+    // Ambil sampel maksimal 3 titik yang jaraknya berjauhan
+    const selectedPoints = [];
+    const minDist = 40;
+    for (const p of points) {
+      if (selectedPoints.every(sp => Math.hypot(sp.x - p.x, sp.y - p.y) > minDist)) {
+        selectedPoints.push(p);
+        if (selectedPoints.length >= 3) break;
+      }
+    }
+
+    // Bersihkan coretan merah
+    maskCtx.clearRect(0, 0, w, h);
+    hasGuideStroke = false;
+    activeStrokePoints = [];
+
+    // Pindah ke mode SAM agar AI memproses
+    if (samModeBtn) samModeBtn.click();
+
+   // Masukkan titik-titik yang ditemukan ke array samPoints
+    selectedPoints.forEach(p => {
+    samPoints.push({
+        x: p.x,
+        y: p.y,
+        label: "positive"
+      });
+    });
+
+    // Panggil AI untuk memproses titik-titik tersebut!
+    await requestSamMask();
   }
 
   // =========================================================================
@@ -2193,4 +2247,5 @@ document.addEventListener("DOMContentLoaded", function () {
     pathWidthVal.textContent = `${pathWidthInput.value} px`;
   }
   setEnabled(false);
+  window.requestGuidedMask = requestGuidedMask;
 });
