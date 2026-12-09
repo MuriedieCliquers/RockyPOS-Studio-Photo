@@ -1,6 +1,3 @@
-cd ~/RockyPOS_Edit_Photo
-
-cat > README.md <<'EOF'
 <div align="center"> 
   <a href="https://git.io/typing-svg"> 
     <img src="https://readme-typing-svg.demolab.com?font=Poppins&weight=700&size=40&pause=1000&color=22D3EE&center=true&vCenter=true&width=600&lines=RockyPOS+Studio;AI+Photo+Editor;Hapus+Background+Otomatis" alt="Typing SVG" />
