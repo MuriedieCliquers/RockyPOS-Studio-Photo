@@ -7,7 +7,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>RockyPOS Studio Foto</title>
-  <link rel="stylesheet" href="css/style.css?v=47">
+  <link rel="stylesheet" href="css/style.css?v=1000">
 </head>
 <body>
   <div class="studio-wrapper">
@@ -61,7 +61,7 @@
 
     <section id="eraseDrawer" class="floating-drawer glass-panel hidden">
       <div class="drawer-header">
-        <span>🖊️ Gambar Garis pada Background yang Dihapus</span>
+        <span>🖊️ Hapus Background & Seleksi AI</span>
         <button type="button" class="btn-close-drawer" data-close>✕</button>
       </div>
       <div class="erase-controls">
@@ -94,40 +94,33 @@
 
     <nav class="bottom-dock glass-panel">
       <button type="button" id="addImageBtn" class="dock-btn highlight-cyan">
-        <span class="ico">➕</span>
-        <span class="lbl">Add Image</span>
+        <span class="ico">➕</span><span class="lbl">Add Image</span>
       </button>
       <button type="button" id="menuAutoBtn" class="dock-btn highlight-gold" data-drawer="autoDrawer">
-        <span class="ico">✨</span>
-        <span class="lbl">Auto</span>
+        <span class="ico">✨</span><span class="lbl">Auto</span>
       </button>
       <button type="button" id="menuManualBtn" class="dock-btn" data-drawer="manualDrawer">
-        <span class="ico">🎛️</span>
-        <span class="lbl">Manual</span>
+        <span class="ico">🎛️</span><span class="lbl">Manual</span>
       </button>
       <button type="button" id="menuEraseBtn" class="dock-btn" data-drawer="eraseDrawer">
-        <span class="ico">✂️</span>
-        <span class="lbl">Hapus</span>
+        <span class="ico">✂️</span><span class="lbl">Hapus</span>
       </button>
       <button type="button" id="mirrorBtn" class="dock-btn">
-        <span class="ico">⇄</span>
-        <span class="lbl">Cermin</span>
+        <span class="ico">⇄</span><span class="lbl">Cermin</span>
       </button>
       <button type="button" id="rotateBtn" class="dock-btn">
-        <span class="ico">↻</span>
-        <span class="lbl">Putar</span>
+        <span class="ico">↻</span><span class="lbl">Putar</span>
       </button>
       <button type="button" id="compareBtn" class="dock-btn">
-        <span class="ico">👁️</span>
-        <span class="lbl">Asli</span>
+        <span class="ico">👁️</span><span class="lbl">Asli</span>
       </button>
       <button type="button" id="downloadBtn" class="dock-btn highlight-cyan">
-        <span class="ico">💾</span>
-        <span class="lbl">Unduh</span>
+        <span class="ico">💾</span><span class="lbl">Unduh</span>
       </button>
     </nav>
   </div>
-
-  <script src="js/script.js?v=47"></script>
+  <script src="js/patch-guard.js?v=1000"></script>
+  <script src="js/script.js?v=2024" defer></script>
 </body>
 </html>
+

@@ -1,4 +1,5 @@
-[38;2;248;248;242mnode_modules/[0m
-[38;2;248;248;242m.env[0m
-[38;2;248;248;242m.netlify/[0m
-[38;2;248;248;242m.DS_Store[0m
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
