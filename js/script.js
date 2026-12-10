@@ -2248,4 +2248,16 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   setEnabled(false);
   window.requestGuidedMask = requestGuidedMask;
+// === JEMBATAN UNTUK FITUR BARU (AI TOOLS) ===
+  window.__rocky = {
+    get baseImage() { return baseImage; },
+    get canvas() { return canvas; },
+    get ctx() { return ctx; },
+    get currentMaskImage() { return currentMaskImage; },
+    set currentMaskImage(v) { currentMaskImage = v; },
+    renderCanvas: () => renderCanvas(),
+    loadBlob: (blob, name) => loadBlob(blob, name),
+    setBusy: (busy, msg) => setBusy(busy, msg),
+    setStatus: (msg, visible, autoHideMs) => setStatus(msg, visible, autoHideMs)
+  };
 });

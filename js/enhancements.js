@@ -216,4 +216,122 @@ document.addEventListener("DOMContentLoaded", () => {
       applyCanvasToPreview(tempCanvas);
     });
   }
+  // =========================================================
+  // 5. AI TOOLS DRAWER (Smart Background & Magic Eraser)
+  // =========================================================
+  const bottomDockAI = document.querySelector(".bottom-dock");
+  const studioWrapperAI = document.querySelector(".studio-wrapper");
+
+  if (bottomDockAI && studioWrapperAI && !document.getElementById("aiToolsDrawer")) {
+  
+    // A. Buat Drawer AI Tools
+    const aiDrawer = document.createElement("section");
+    aiDrawer.id = "aiToolsDrawer";
+    aiDrawer.className = "floating-drawer glass-panel hidden";
+    aiDrawer.innerHTML = `
+      <div class="drawer-header">
+        <span>🤖 AI Tools (Eksperimental)</span>
+        <button type="button" class="btn-close-drawer" id="closeAiDrawer">✕</button>
+      </div>
+      <div class="drawer-grid" style="grid-template-columns: 1fr 1fr;">
+        <button type="button" class="btn-preset" id="aiSmartBg" style="border-color: #22d3ee;">🖼️ Smart BG</button>
+        <button type="button" class="btn-preset" id="aiMagicEraser" style="border-color: #ef4444;">🧹 Magic Eraser</button>
+      </div>
+      <p style="font-size: 10px; color: #94a3b8; margin-top: 10px; line-height: 1.4;">
+        *Smart BG: Ganti latar belakang transparan dengan preset.<br>
+        *Magic Eraser: Coret area yang ingin dihapus (fitur demo).
+      </p>
+    `;
+    studioWrapperAI.appendChild(aiDrawer);
+
+    // B. Tombol "AI" di Bottom Dock
+    const dockBtnAI = document.createElement("button");
+    dockBtnAI.type = "button";
+    dockBtnAI.id = "menuAiBtn";
+    dockBtnAI.className = "dock-btn highlight-cyan";
+    dockBtnAI.innerHTML = `<span class="ico">🤖</span><span class="lbl">AI Tools</span>`;
+  
+    const manualBtnAI = document.getElementById("menuManualBtn");
+    if (manualBtnAI) {
+      bottomDockAI.insertBefore(dockBtnAI, manualBtnAI);
+    } else {
+      bottomDockAI.appendChild(dockBtnAI);
+    }
+
+    // C. Logika Buka/Tutup Drawer
+    dockBtnAI.addEventListener("click", () => {
+      const isHidden = aiDrawer.classList.contains("hidden");
+      document.querySelectorAll(".floating-drawer").forEach(d => d.classList.add("hidden"));
+      document.querySelectorAll("[data-drawer]").forEach(b => b.classList.remove("active-tab"));
+      dockBtnAI.classList.remove("active-tab");
+    
+      if (isHidden) {
+        aiDrawer.classList.remove("hidden");
+        dockBtnAI.classList.add("active-tab");
+      }
+    });
+
+    document.getElementById("closeAiDrawer").addEventListener("click", () => {
+      aiDrawer.classList.add("hidden");
+      dockBtnAI.classList.remove("active-tab");
+    });
+
+    // =========================================================
+    // FITUR 1: SMART BACKGROUND
+    // =========================================================
+    document.getElementById("aiSmartBg").addEventListener("click", () => {
+      const rocky = window.__rocky;
+      if (!rocky || !rocky.canvas) return alert("Foto belum siap!");
+      
+      // Buat menu pilihan background
+      const bgColor = prompt("Pilih warna background (hex):\nContoh: #ffffff (putih), #000000 (hitam), #22d3ee (cyan)", "#ffffff");
+      if (!bgColor) return;
+
+      const canvas = rocky.canvas;
+      const ctx = canvas.getContext("2d");
+    
+      // Buat canvas baru
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      const tempCtx = tempCanvas.getContext("2d");
+    
+      // 1. Isi background dengan warna
+      tempCtx.fillStyle = bgColor;
+      tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+    
+      // 2. Tempel gambar asli (yang sudah transparan/berlubang) di atasnya
+      tempCtx.drawImage(canvas, 0, 0);
+    
+      // 3. Tampilkan preview
+      if (typeof showPreview === 'function') {
+        const img = new Image();
+        img.onload = () => showPreview(img);
+        img.src = tempCanvas.toDataURL("image/png");
+      }
+    });
+
+    // =========================================================
+    // FITUR 2: MAGIC ERASER (Sederhana - Hapus Piksel)
+    // =========================================================
+    document.getElementById("aiMagicEraser").addEventListener("click", () => {
+      const rocky = window.__rocky;
+      if (!rocky || !rocky.canvas) return alert("Foto belum siap!");
+    
+      // Aktifkan mode coret di maskCanvas (menggunakan fitur Remove yang sudah ada)
+      const removeBrushBtn = document.getElementById("removeBrushBtn");
+      if (removeBrushBtn) {
+        removeBrushBtn.click();
+        // Beri instruksi ke user
+        const statusText = document.getElementById("statusText");
+        if (statusText) {
+          statusText.innerText = "Mode Magic Eraser Aktif. Coret area yang ingin dihapus, lalu klik 'Terapkan Proses AI'.";
+          document.getElementById("statusOverlay").style.display = "flex";
+        }
+        // Tutup drawer AI
+        aiDrawer.classList.add("hidden");
+        dockBtnAI.classList.remove("active-tab");
+      }
+    });
+  }
 });
